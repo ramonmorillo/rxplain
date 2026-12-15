@@ -3,6 +3,8 @@
   else root.RxPosologia = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
+  var I18n = (typeof module === "object" && module.exports) ? require("./i18n.js") : (typeof self !== "undefined" ? self.RxI18n : undefined);
+  function t(s, p) { return I18n ? I18n.t(s, p) : String(s).replace(/\{(\w+)\}/g, function (m, k) { return p && p[k] !== undefined ? p[k] : m; }); }
   // Extractor conservador de la frecuencia (no de la dosis) desde el texto del apartado 4.2.
   // Regla de oro: NUNCA adivina. Si una frase contiene un calificador que no se entiende del
   // todo (máximos, condicionales, descansos, duraciones, alternativas...) o no se propone nada
@@ -11,7 +13,8 @@
   var WORDS = { un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
   var NW = "un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce";
   var NUM = "(?:\\d+(?:[.,]\\d+)?|" + NW + ")";
-  var NOTA_BASE = "Solo se ha leído la frecuencia; la dosis, el lugar y el área los completa el farmacéutico.";
+  // Solo cambian los MENSAJES al usuario (t()); las expresiones regulares y el análisis siguen leyendo fichas en español.
+  function notaBase() { return t("Solo se ha leído la frecuencia; la dosis, el lugar y el área los completa el farmacéutico."); }
   var CONN = "(?:despues|posteriormente|luego|a continuacion|seguid[oa]s?\\s+de)";
   var HEAD = "(semanas?|dias?)\\s+(\\d+(?:[.,]\\d+)?(?:\\s*(?:,|y|e)\\s*(?:(?:semanas?|dias?)\\s+)?\\d+(?:[.,]\\d+)?)*)";
   var BLOQ = /\b(hasta un maximo|hasta|maximo|maxima|no mas de|mas de|sin superar|no superar|como maximo|si es necesario|si fuera necesario|si precisa|puede aumentarse|puede reducirse|puede aumentar|puede reducir|segun necesidad|en caso de|dosis de carga|dosis de ataque)\b/;
@@ -30,32 +33,38 @@
   }
   function unitDays(u) { return /^sem/.test(u) ? 7 : 1; }
   function newProp(tipo, extra, notas) {
-    var p = { tipo: tipo, notas: notas || NOTA_BASE, avisos: [] };
+    var p = { tipo: tipo, notas: notas || notaBase(), avisos: [] };
     Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
     return p;
+  }
+
+  // Aviso con la frase de la ficha entre comillas (avisos.det guarda frase y mensaje por separado para poder marcar la frase lang="es").
+  function pushAviso(avisos, frase, msg) {
+    avisos.push(t("«{frase}»: {aviso}", { frase: frase, aviso: msg }));
+    (avisos.det = avisos.det || []).push({ frase: frase, aviso: msg });
   }
 
   // frase: lo que se muestra; src: texto con el que se busca (puede unir dos frases)
   function sentence(frase, src, props, avisos) {
     var w = norm(src);
     var found = [];
-    function aviso(msg) { avisos.push("«" + frase + "»: " + msg); }
+    function aviso(msg) { pushAviso(avisos, frase, msg); }
     function add(pos, p) { p.frase = frase; found.push({ pos: pos, p: p }); }
     var m, dropped = false;
 
     m = GUARD.exec(w);
-    if (m) { aviso("contiene «" + m[1] + "» (calendario o fases que no se pueden representar con una sola frecuencia); no se propone pauta."); return; }
+    if (m) { aviso(t("contiene «{x}» (calendario o fases que no se pueden representar con una sola frecuencia); no se propone pauta.", { x: m[1] })); return; }
     if (CONN_GUARD.test(w) && !new RegExp("\\b" + HEAD + "\\s*[,;]?\\s*(?:y\\s+)?" + CONN + "\\b[^.]*?\\bcada\\s+(" + NUM + ")\\s*(semanas?|dias?)").test(w)) {
-      aviso("contiene «" + CONN_GUARD.exec(w)[1] + "» (una secuencia de fases que no se puede representar); no se propone pauta."); return;
+      aviso(t("contiene «{x}» (una secuencia de fases que no se puede representar); no se propone pauta.", { x: CONN_GUARD.exec(w)[1] })); return;
     }
 
     m = BLOQ.exec(w);
-    if (m) { aviso("contiene «" + m[1] + "» (máximo, límite, condición o dosis especial); no se propone pauta."); return; }
+    if (m) { aviso(t("contiene «{x}» (máximo, límite, condición o dosis especial); no se propone pauta.", { x: m[1] })); return; }
     if (/\bcada\s+\w+\s*(?:semanas?|dias?|horas?)?\s+o\s+(?:cada\s+)?\d/.test(w)) {
-      aviso("plantea alternativas («o»); no se propone pauta."); return;
+      aviso(t("plantea alternativas («o»); no se propone pauta.")); return;
     }
     if (/\bcada\s+\d+(?:[.,]\d+)?\s*(?:-|a)\s*\d+(?:[.,]\d+)?\s*(?:semanas?|dias?|horas?)/.test(w)) {
-      aviso("indica un rango de intervalo («cada N-M…»); no se propone pauta."); return;
+      aviso(t("indica un rango de intervalo («cada N-M…»); no se propone pauta.")); return;
     }
 
     // 1) Inducción + mantenimiento
@@ -70,21 +79,21 @@
       var uniq = units.filter(function (u, i) { return units.indexOf(u) === i; });
       var byDay = uniq[0] === "d";
       var mult = byDay ? 1 : 7;
-      if (uniq.length !== 1) { aviso("la lista de dosis iniciales mezcla unidades (semanas y días); no se propone pauta."); dropped = true; }
-      else if (!weeks.every(function (x) { return isInt(x * mult) && x >= (byDay ? 1 : 0); })) { aviso("las dosis iniciales no son números enteros válidos; no se propone pauta."); dropped = true; }
-      else if (!weeks.every(function (x, i) { return i === 0 || x > weeks[i - 1]; })) { aviso("las dosis iniciales no están en orden creciente; no se propone pauta."); dropped = true; }
-      else if (!isInt(cada) || cada < 1) { aviso("el intervalo de mantenimiento no equivale a un número entero de días; no se propone pauta."); dropped = true; }
+      if (uniq.length !== 1) { aviso(t("la lista de dosis iniciales mezcla unidades (semanas y días); no se propone pauta.")); dropped = true; }
+      else if (!weeks.every(function (x) { return isInt(x * mult) && x >= (byDay ? 1 : 0); })) { aviso(t("las dosis iniciales no son números enteros válidos; no se propone pauta.")); dropped = true; }
+      else if (!weeks.every(function (x, i) { return i === 0 || x > weeks[i - 1]; })) { aviso(t("las dosis iniciales no están en orden creciente; no se propone pauta.")); dropped = true; }
+      else if (!isInt(cada) || cada < 1) { aviso(t("el intervalo de mantenimiento no equivale a un número entero de días; no se propone pauta.")); dropped = true; }
       else {
         var desp = weeks.map(function (x) { return Math.round(x * mult) - (byDay ? 1 : 0); });
         var last = desp[desp.length - 1];
         var p = newProp("intervalo", { desplazamientos_dias: desp, cada_dias: Math.round(cada), primer_mantenimiento_dia: "" });
-        if (byDay) p.notas += " Los días de la ficha se han convertido a desplazamientos desde el día de inicio (día 1 = desplazamiento 0).";
+        if (byDay) p.notas += " " + t("Los días de la ficha se han convertido a desplazamientos desde el día de inicio (día 1 = desplazamiento 0).");
         if (p.cada_dias > last) {
           p.primer_mantenimiento_dia = p.cada_dias;
-          p.notas += " Primer mantenimiento situado en el día " + p.cada_dias + " (el intervalo contado desde el día 0); compruebe en la ficha si debe contarse desde la última dosis inicial.";
+          p.notas += " " + t("Primer mantenimiento situado en el día {n} (el intervalo contado desde el día 0); compruebe en la ficha si debe contarse desde la última dosis inicial.", { n: p.cada_dias });
         } else {
-          p.avisos.push("el primer mantenimiento no queda después de la última dosis inicial (día " + last + "); se deja vacío para que lo indique el farmacéutico.");
-          p.notas += " Primer mantenimiento sin determinar.";
+          p.avisos.push(t("el primer mantenimiento no queda después de la última dosis inicial (día {last}); se deja vacío para que lo indique el farmacéutico.", { last: last }));
+          p.notas += " " + t("Primer mantenimiento sin determinar.");
         }
         add(idx, p);
       }
@@ -93,8 +102,8 @@
     // 2) Ciclos
     var ciclos = [];
     function cicloProp(pos, a, b, y, extraNota) {
-      if (a < 1 || a > b || b > y) { aviso("los días del ciclo (" + a + " a " + b + " de " + y + ") no son coherentes; no se propone pauta."); dropped = true; return; }
-      var p = newProp("ciclo", { dias_ciclo: a + "-" + b, ciclo_dias: y }, NOTA_BASE + (extraNota || ""));
+      if (a < 1 || a > b || b > y) { aviso(t("los días del ciclo ({a} a {b} de {y}) no son coherentes; no se propone pauta.", { a: a, b: b, y: y })); dropped = true; return; }
+      var p = newProp("ciclo", { dias_ciclo: a + "-" + b, ciclo_dias: y }, notaBase() + (extraNota ? " " + extraNota : ""));
       ciclos.push(p); add(pos, p);
     }
     var reCD = /\bdurante\s+(\d+)\s*dias?\s*,?\s*seguid[oa]s?\s+de\s+(\d+)\s*dias?\s+(?:de\s+descanso|sin\s+tratamiento|libres?|de\s+pausa)\s*(?:[,(]\s*)?(?:(?:en\s+)?ciclos?\s+de\s+(\d+)\s*dias?\)?)?/;
@@ -102,8 +111,8 @@
     if (m) {
       var D = parseInt(m[1], 10), R = parseInt(m[2], 10), C = m[3] ? parseInt(m[3], 10) : null;
       w = blank(w, m);
-      if (C !== null && C !== D + R) { aviso("el ciclo indicado (" + C + " días) no coincide con " + D + " de tratamiento + " + R + " de descanso; no se propone pauta."); dropped = true; }
-      else cicloProp(m.index, 1, D, D + R, C === null ? " Duración del ciclo deducida (tratamiento + descanso); compruébela." : "");
+      if (C !== null && C !== D + R) { aviso(t("el ciclo indicado ({c} días) no coincide con {d} de tratamiento + {r} de descanso; no se propone pauta.", { c: C, d: D, r: R })); dropped = true; }
+      else cicloProp(m.index, 1, D, D + R, C === null ? t("Duración del ciclo deducida (tratamiento + descanso); compruébela.") : "");
     }
     var reC1 = /\bdias?\s+(\d+)\s*(?:a|al|-)\s*(\d+)\s+(?:de|del)\s+(?:cada\s+|los\s+|un\s+)?ciclos?\s+de\s+(\d+)\s*dias?/;
     m = reC1.exec(w);
@@ -123,7 +132,7 @@
     var ciclo = /\bciclos?\s+de\s+\d+/.exec(w);
     var bad = rest || rango || ciclo;
     if (bad) {
-      aviso("contiene «" + bad[0].trim() + "» (descanso, rango de días o ciclo) que no se ha podido interpretar; no se propone pauta.");
+      aviso(t("contiene «{x}» (descanso, rango de días o ciclo) que no se ha podido interpretar; no se propone pauta.", { x: bad[0].trim() }));
       return;
     }
 
@@ -136,12 +145,12 @@
       var v = num(mm[1]), u = mm[2];
       if (/^h/.test(u)) {
         var n = 24 / v;
-        if (!isInt(v) || !isInt(n) || n < 1 || n > 6) { aviso("«cada " + mm[1] + " horas» no equivale a un número entero de tomas al día (1 a 6); no se propone pauta."); return; }
+        if (!isInt(v) || !isInt(n) || n < 1 || n > 6) { aviso(t("«cada {v} horas» no equivale a un número entero de tomas al día (1 a 6); no se propone pauta.", { v: mm[1] })); return; }
         dailies.push({ pos: mm.index, n: Math.round(n) });
         return;
       }
       var d = v * unitDays(u);
-      if (!isInt(d) || d < 1) { aviso("«cada " + mm[1] + " " + u + "» no equivale a un número entero de días; no se propone pauta."); return; }
+      if (!isInt(d) || d < 1) { aviso(t("«cada {v} {u}» no equivale a un número entero de días; no se propone pauta.", { v: mm[1], u: u })); return; }
       add(mm.index, newProp("intervalo", { cada_dias: Math.round(d), desplazamientos_dias: [], primer_mantenimiento_dia: "" }));
     });
     w = w.replace(reCada, function (s) { return new Array(s.length + 1).join(" "); });
@@ -153,7 +162,7 @@
     while ((m = reD.exec(w))) dailies.push({ pos: m.index, n: WORDS[m[1]] || parseInt(m[1], 10) });
     if (ciclos.length === 1 && dailies.length === 1) ciclos[0].veces_al_dia = dailies[0].n;
     else dailies.forEach(function (dd) {
-      add(dd.pos, newProp("diaria", { veces_al_dia: dd.n }, NOTA_BASE + " Falta la duración del ciclo y los días."));
+      add(dd.pos, newProp("diaria", { veces_al_dia: dd.n }, notaBase() + " " + t("Falta la duración del ciclo y los días.")));
     });
 
     // 5) Duración no recogida
@@ -162,7 +171,7 @@
       var orig = /durante\s+\S+\s+\S+/i.exec(src.normalize("NFD").replace(/[̀-ͯ]/g, ""));
       var txt = orig ? orig[0].replace(/^durante\s+/i, "") : dur[1] + " " + dur[2];
       found.forEach(function (f) {
-        f.p.avisos.push("duración de " + txt + " no incluida; ajuste el nº de dosis o ciclos.");
+        f.p.avisos.push(t("duración de {d} no incluida; ajuste el nº de dosis o ciclos.", { d: txt }));
       });
     }
 
@@ -179,7 +188,8 @@
   function extraer(texto) {
     var props = [], avisos = [];
     if (typeof texto !== "string" || !texto.trim()) {
-      return { propuestas: [], avisos: ["No hay texto del apartado 4.2 del que extraer una pauta."] };
+      var sin = t("No hay texto del apartado 4.2 del que extraer una pauta.");
+      return { propuestas: [], avisos: [sin], avisosDet: [{ frase: "", aviso: sin }] };
     }
     var ss = splitSentences(texto);
     for (var i = 0; i < ss.length; i++) {
@@ -190,12 +200,12 @@
           sentence(s + " " + nx, s.replace(/[.!?]+\s*$/, "") + " " + nx, props, avisos);
           i++;
         } else {
-          avisos.push("«" + s + "»: lista de dosis iniciales sin mantenimiento reconocido; no se propone pauta.");
+          pushAviso(avisos, s, t("lista de dosis iniciales sin mantenimiento reconocido; no se propone pauta."));
         }
         continue;
       }
       if (contin(s)) {
-        avisos.push("«" + s + "»: continúa una pauta anterior (inducción) que no se ha podido unir; no se propone pauta.");
+        pushAviso(avisos, s, t("continúa una pauta anterior (inducción) que no se ha podido unir; no se propone pauta."));
         continue;
       }
       sentence(s, s, props, avisos);
@@ -203,13 +213,15 @@
     var seen = {};
     props = props.filter(function (p) { var k = JSON.stringify(p); if (seen[k]) return false; seen[k] = 1; return true; });
     if (!props.length) {
-      avisos.unshift("No se reconoció ninguna pauta en el texto; no se propone nada. Revise la ficha técnica y cree la pauta a mano.");
+      var ninguna = t("No se reconoció ninguna pauta en el texto; no se propone nada. Revise la ficha técnica y cree la pauta a mano.");
+      avisos.unshift(ninguna);
+      (avisos.det = avisos.det || []).unshift({ frase: "", aviso: ninguna });
     }
     if (POBL.test(norm(texto))) {
-      props.forEach(function (p) { p.avisos.push("La ficha distingue poblaciones: revise a cuál corresponde la frase."); });
+      props.forEach(function (p) { p.avisos.push(t("La ficha distingue poblaciones: revise a cuál corresponde la frase.")); });
     }
-    props.forEach(function (p) { p.avisos.forEach(function (a) { avisos.push("«" + p.frase + "»: " + a); }); });
-    return { propuestas: props, avisos: avisos };
+    props.forEach(function (p) { p.avisos.forEach(function (a) { pushAviso(avisos, p.frase, a); }); });
+    return { propuestas: props, avisos: avisos, avisosDet: avisos.det || [] };
   }
 
   // Convierte una propuesta de extraer() en el borrador que entiende la pestaña Calendario.
@@ -224,8 +236,7 @@
       nombre: farmaco,
       items: [it],
       frase: p.frase || "",
-      origen: "Borrador de la ficha técnica de " + (med.nombre || farmaco) + " (nº reg. " + (med.nregistro || "—") +
-        "): revíselo y complételo; no sustituye la validación farmacéutica."
+      origen: t("Borrador de la ficha técnica de {nombre} (nº reg. {nreg}): revíselo y complételo; no sustituye la validación farmacéutica.", { nombre: med.nombre || farmaco, nreg: med.nregistro || "—" })
     };
     if (p.tipo === "intervalo") {
       f.tipo = "intervalo";

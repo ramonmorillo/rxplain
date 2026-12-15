@@ -120,6 +120,8 @@ test("calendario: el borrador de la ficha con «cada N horas» no inventa horas"
 // ---------------------------------------------------------------- hoja del paciente
 test("hoja: horas en próximas administraciones, medicación en casa y visitas al hospital", async () => {
   const dom = await loadPage();
+  // «hoy» fijo: la hoja muestra las próximas administraciones desde hoy si la pauta ya ha empezado
+  dom.window.RxCalendar.hoy = () => "2026-11-23";
   const d = definirPauta(dom, {
     tipo: "ciclos", ciclo_dias: 14, inicio: "2026-11-30", n: 1,
     items: [

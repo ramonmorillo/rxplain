@@ -8,16 +8,29 @@
   // Blanco y negro: hospital = borde grueso + palabra HOSPITAL; casa/inyección = texto; sin depender
   // de colores de fondo (la impresión de fondos suele estar desactivada).
 
-  var WD_CORTO = ["lun.", "mar.", "mié.", "jue.", "vie.", "sáb.", "dom."];
-  var WD_LARGO = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
-  var MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-  var MES_LARGO = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
-    "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-  var CAB = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+  // Traducción en origen (lo impreso no puede esperar al recorrido del DOM). Sin RxI18n (Node) o en español: texto tal cual.
+  var t = function (s, p) { return root.RxI18n ? root.RxI18n.t(s, p) : String(s).replace(/\{(\w+)\}/g, function (m, k) { return p && p[k] !== undefined ? p[k] : m; }); };
+  function pick(es, en) { return root.RxI18n ? root.RxI18n.pick(es, en) : es; }
+  function enIdioma() { return !!root.RxI18n && root.RxI18n.lang() === "en"; }
+  function region() { return root.RxI18n ? root.RxI18n.region() : "ES"; }
 
+  // Las listas de días y meses se eligen en cada llamada: el idioma puede cambiar entre dos hojas.
+  function WD_CORTO() { return pick(["lun.", "mar.", "mié.", "jue.", "vie.", "sáb.", "dom."], ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]); }
+  function WD_LARGO() { return pick(["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"], ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]); }
+  function MES() { return pick(["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"], ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]); }
+  function MES_LARGO() {
+    return pick(["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"],
+      ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]);
+  }
+  function CAB() { return pick(["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"], ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]); }
+
+  // Constantes en español (se exportan tal cual); el texto que se imprime sale de bannerTxt()/mensajeTxt()/descargoTxt().
   var BANNER = "ESQUEMA PENDIENTE DE VALIDACIÓN — NO ENTREGAR AL PACIENTE";
   var MENSAJE = "Consulte con su farmacéutico ante cualquier cambio de día de administración.";
   var DESCARGO = "Este informe no sustituye las indicaciones de su farmacéutico o médico.";
+  function bannerTxt() { return t("ESQUEMA PENDIENTE DE VALIDACIÓN — NO ENTREGAR AL PACIENTE"); }
+  function mensajeTxt() { return t("Consulte con su farmacéutico ante cualquier cambio de día de administración."); }
+  function descargoTxt() { return t("Este informe no sustituye las indicaciones de su farmacéutico o médico."); }
 
   // ---- Medidas (mm). Deben coincidir con css/calendario.css (bloque "Hoja del paciente"). ----
   var M = {
@@ -56,12 +69,15 @@
   function mm(x) { return (Math.round(x * 10) / 10) + "mm"; }
 
   function fmtLong(iso) {
-    return WD_LARGO[eng().isoDow(iso)] + " " + Number(iso.slice(8)) + " de " + MES[Number(iso.slice(5, 7)) - 1] + " " + iso.slice(0, 4);
+    return t("{dow} {dia} de {mes} {anio}", { dow: WD_LARGO()[eng().isoDow(iso)], dia: Number(iso.slice(8)), mes: MES()[Number(iso.slice(5, 7)) - 1], anio: iso.slice(0, 4) });
   }
   function fmtCorto(iso) {
-    return WD_CORTO[eng().isoDow(iso)] + " " + Number(iso.slice(8)) + " " + MES[Number(iso.slice(5, 7)) - 1] + " " + iso.slice(0, 4);
+    return t("{dow} {dia} {mes} {anio}", { dow: WD_CORTO()[eng().isoDow(iso)], dia: Number(iso.slice(8)), mes: MES()[Number(iso.slice(5, 7)) - 1], anio: iso.slice(0, 4) });
   }
-  function fmtDMY(iso) { return iso.slice(8) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4); }
+  // Español dd/mm/aaaa; inglés MM/DD/YYYY.
+  function fmtDMY(iso) {
+    return enIdioma() ? iso.slice(5, 7) + "/" + iso.slice(8) + "/" + iso.slice(0, 4) : iso.slice(8) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4);
+  }
   function validIso(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ""); }
   function hoyLocal() {
     var t = new Date();
@@ -69,7 +85,7 @@
   }
 
   function esFinde(iso) { return eng().isoDow(iso) >= 5; }
-  function festivo(iso) { var E = eng(); return E.holidayName ? E.holidayName(iso) : ""; }
+  function festivo(iso) { var E = eng(); return E.holidayName ? E.holidayName(iso, region()) : ""; }
 
   function sortedEvents(schedule) {
     return schedule.events.slice().sort(function (a, b) {
@@ -87,7 +103,7 @@
   }
 
   function lugarLargo(l) {
-    return l === "hospital" ? "HOSPITAL" : l === "casa" ? "En casa" : l === "casa_inyeccion" ? "Inyección en casa" : "En casa (" + String(l || "") + ")";
+    return l === "hospital" ? t("HOSPITAL") : l === "casa" ? t("En casa") : l === "casa_inyeccion" ? t("Inyección en casa") : t("En casa ({lugar})", { lugar: String(l || "") });
   }
   function corto(e) { return e.abrev || e.farmaco; }
 
@@ -112,12 +128,13 @@
   }
   function fmtCycles(ns) {
     var s = ns.slice().sort(function (a, b) { return a - b; });
-    return (s.length === 1 ? "ciclo " : "ciclos ") + fmtDays(s);
+    return s.length === 1 ? t("ciclo {n}", { n: fmtDays(s) }) : t("ciclos {n}", { n: fmtDays(s) });
   }
   function intervalText(regimen, farmaco) {
     var it = ((regimen && regimen.items) || []).filter(function (x) { return x.farmaco === farmaco; })[0];
     var n = it && Number(it.cada_dias);
-    return n > 0 ? "Cada " + n + " días (ver calendario)" : "Según el calendario";
+    if (n === 1) return t("Cada 1 días (ver calendario)");
+    return n > 0 ? t("Cada {n} días (ver calendario)", { n: n }) : t("Según el calendario");
   }
   function esPrefijo(a, b) {
     if (a.length > b.length) return false;
@@ -165,7 +182,7 @@
         var txt = intervalo ? P.txt : fmtDays(P.days) + (patOrder.length > 1 ? " (" + fmtCycles(P.cycles) + ")" : "");
         rows.push({
           farmaco: e.farmaco, dosis: e.dosis,
-          veces: e.veces + (Number(e.veces) === 1 ? " vez al día" : " veces al día") + (e.horas && e.horas.length ? " (" + listaHoras(e.horas) + ")" : ""),
+          veces: (Number(e.veces) === 1 ? t("{n} vez al día", { n: e.veces }) : t("{n} veces al día", { n: e.veces })) + (e.horas && e.horas.length ? " (" + listaHoras(e.horas) + ")" : ""),
           dias: txt, donde: lugarLargo(e.lugar)
         });
       });
@@ -194,8 +211,8 @@
     var fest = festivo(iso);
     var n = 0;
     if (hosp.length) n += 1 + lineas(hosp.join(", "), M.chars);
-    if (casa.length) n += lineas("Casa: " + casa.join(", "), M.chars);
-    if (iny.length) n += lineas("Inyección: " + iny.join(", "), M.chars);
+    if (casa.length) n += lineas(t("Casa:") + " " + casa.join(", "), M.chars);
+    if (iny.length) n += lineas(t("Inyección:") + " " + iny.join(", "), M.chars);
     if (fest && !hosp.length) n += 1;
     return { hosp: hosp, casa: casa, iny: iny, festivo: fest, lineas: n };
   }
@@ -276,22 +293,22 @@
     var cls = "hoja-dia" + (hosp ? " hoja-dia-hospital" : "") + (esFinde(c.iso) ? " hoja-finde" : "") +
       (I.festivo ? " hoja-festivo" : "") + (c.fuera ? " hoja-fuera" : "");
     var h = '<div class="' + cls + '" data-date="' + c.iso + '"><div class="hoja-dia-top"><b class="hoja-num">' + c.d + "</b>";
-    if (c.ciclo) h += '<span class="hoja-ciclo">Ciclo ' + esc(c.ciclo.n) + "</span>";
+    if (c.ciclo) h += '<span class="hoja-ciclo">' + esc(t("Ciclo {n}", { n: c.ciclo.n })) + "</span>";
     h += "</div>";
     if (hosp) {
-      h += '<span class="hoja-hosp">' + (aviso ? '<span class="hoja-alerta">⚠</span> ' : "") + "HOSPITAL</span>" +
+      h += '<span class="hoja-hosp">' + (aviso ? '<span class="hoja-alerta">⚠</span> ' : "") + t("HOSPITAL") + "</span>" +
         '<span class="hoja-med hoja-med-hosp">' + esc(I.hosp.join(", ")) + "</span>";
     }
-    if (I.casa.length) h += '<span class="hoja-med"><em>Casa:</em> ' + esc(I.casa.join(", ")) + "</span>";
-    if (I.iny.length) h += '<span class="hoja-med"><em>Inyección:</em> ' + esc(I.iny.join(", ")) + "</span>";
-    if (I.festivo && !hosp) h += '<span class="hoja-fest">Festivo</span>';
+    if (I.casa.length) h += '<span class="hoja-med"><em>' + t("Casa:") + "</em> " + esc(I.casa.join(", ")) + "</span>";
+    if (I.iny.length) h += '<span class="hoja-med"><em>' + t("Inyección:") + "</em> " + esc(I.iny.join(", ")) + "</span>";
+    if (I.festivo && !hosp) h += '<span class="hoja-fest">' + t("Festivo") + "</span>";
     return h + "</div>";
   }
 
   function monthHTML(mo, scale) {
-    var h = '<section class="hoja-mes"><h3 class="hoja-mes-titulo">' + MES_LARGO[mo.m - 1] + ' <span>' + mo.y + "</span></h3>" +
+    var h = '<section class="hoja-mes"><h3 class="hoja-mes-titulo">' + MES_LARGO()[mo.m - 1] + ' <span>' + mo.y + "</span></h3>" +
       '<div class="hoja-semana hoja-semana-cab">';
-    CAB.forEach(function (c, i) { h += '<div class="hoja-cab' + (i >= 5 ? " hoja-cab-finde" : "") + '">' + c + "</div>"; });
+    CAB().forEach(function (c, i) { h += '<div class="hoja-cab' + (i >= 5 ? " hoja-cab-finde" : "") + '">' + c + "</div>"; });
     h += "</div>";
     mo.weeks.forEach(function (w) {
       h += '<div class="hoja-semana" style="--h:' + mm(Math.min(M.filaMax, w.h * scale)) + '">' + w.cells.map(cellHTML).join("") + "</div>";
@@ -303,16 +320,18 @@
   // ["08:00"] -> "08:00"; ["08:00","20:00"] -> "08:00 y 20:00"; 3+ -> "08:00, 14:00 y 22:00"
   function listaHoras(hs) {
     if (!hs || !hs.length) return "";
-    return hs.length === 1 ? hs[0] : hs.slice(0, -1).join(", ") + " y " + hs[hs.length - 1];
+    if (hs.length === 1) return hs[0];
+    if (hs.length === 2) return t("{a} y {b}", { a: hs[0], b: hs[1] });
+    return t("{lista} y {ultima}", { lista: hs.slice(0, -1).join(", "), ultima: hs[hs.length - 1] });
   }
   function hora0(e) { return e.horas && e.horas.length ? e.horas[0] : "99:99"; }
   // Texto de las tomas de un día: «» · «(2 veces al día)» · «(a las 08:00)» · «(2 veces al día: 08:00 y 20:00)»
   function textoTomas(e) {
     var hs = e.horas && e.horas.length ? e.horas : [];
     var n = Number(e.veces);
-    if (hs.length && n > 1) return " (" + n + " veces al día: " + listaHoras(hs) + ")";
-    if (hs.length) return " (a las " + hs[0] + ")";
-    return n > 1 ? " (" + n + " veces al día)" : "";
+    if (hs.length && n > 1) return " " + t("({n} veces al día: {horas})", { n: n, horas: listaHoras(hs) });
+    if (hs.length) return " " + t("(a las {hora})", { hora: hs[0] });
+    return n > 1 ? " " + t("({n} veces al día)", { n: n }) : "";
   }
 
   // ---------------------------------------------------------------- portada
@@ -324,8 +343,8 @@
       var x = String(a.farmaco), y = String(b.farmaco);
       return x < y ? -1 : x > y ? 1 : 0;
     }).slice(0, MAX_PROX);
-    var out = '<section class="hoja-proximas"><h2 class="hoja-h2">Sus próximas administraciones</h2>';
-    if (!list.length) return out + '<p class="hoja-vacia">0 administraciones pendientes a partir de la fecha de hoy.</p></section>';
+    var out = '<section class="hoja-proximas"><h2 class="hoja-h2">' + t("Sus próximas administraciones") + "</h2>";
+    if (!list.length) return out + '<p class="hoja-vacia">' + t("0 administraciones pendientes a partir de la fecha de hoy.") + "</p></section>";
     var g = groupByDate(list);
     // La portada es una sola hoja: si las tarjetas no caben en el espacio estimado, se muestran menos fechas.
     if (presupuesto) {
@@ -346,11 +365,11 @@
       var evs = g.map[d], hosp = evs.some(function (e) { return e.lugar === "hospital"; });
       var aviso = hosp && (esFinde(d) || festivo(d));
       var lugares = uniq(evs.map(function (e) { return e.lugar; }));
-      var donde = hosp ? (aviso ? "⚠ " : "") + "HOSPITAL" : lugares.length === 1 ? lugarLargo(lugares[0]) : "En casa";
+      var donde = hosp ? (aviso ? "⚠ " : "") + t("HOSPITAL") : lugares.length === 1 ? lugarLargo(lugares[0]) : t("En casa");
       out += '<li class="hoja-prox' + (hosp ? " hoja-prox-hospital" : "") + '" data-date="' + d + '">' +
-        '<p class="hoja-prox-fecha"><span class="hoja-prox-dow">' + WD_LARGO[eng().isoDow(d)] + "</span>" +
+        '<p class="hoja-prox-fecha"><span class="hoja-prox-dow">' + WD_LARGO()[eng().isoDow(d)] + "</span>" +
         '<span class="hoja-prox-dia">' + Number(d.slice(8)) + "</span>" +
-        '<span class="hoja-prox-mes">' + MES[Number(d.slice(5, 7)) - 1] + " " + d.slice(0, 4) + "</span></p>" +
+        '<span class="hoja-prox-mes">' + MES()[Number(d.slice(5, 7)) - 1] + " " + d.slice(0, 4) + "</span></p>" +
         '<div class="hoja-prox-info"><p class="hoja-prox-donde">' + esc(donde) + '</p><ul class="hoja-prox-meds">';
       evs.forEach(function (e) {
         var otro = (hosp && e.lugar !== "hospital") || (!hosp && lugares.length > 1);
@@ -380,24 +399,24 @@
     var lug = {};
     events.forEach(function (e) { lug[e.lugar] = 1; });
     var items = [];
-    items.push('<li><span class="hoja-ley-muestra hoja-ley-hosp">HOSPITAL</span><span>Venga al hospital ese día.</span></li>');
-    if (lug.casa || !events.length) items.push('<li><span class="hoja-ley-muestra"><em>Casa:</em></span><span>Tómelo en casa.</span></li>');
-    if (lug.casa_inyeccion) items.push('<li><span class="hoja-ley-muestra"><em>Inyección:</em></span><span>Inyección que se pone en casa.</span></li>');
-    if (conCiclos) items.push('<li><span class="hoja-ley-muestra hoja-ley-ciclo">Ciclo 2</span><span>Primer día de cada ciclo.</span></li>');
-    items.push('<li><span class="hoja-ley-muestra">⚠ Festivo</span><span>Festivo o fin de semana: confirme la cita.</span></li>');
-    return '<section class="hoja-leyenda"><h2 class="hoja-h2">Cómo leer el calendario</h2><ul class="hoja-ley-lista">' + items.join("") + "</ul>" +
-      (ab.length ? '<p class="hoja-abrev"><span>Abreviaturas:</span> ' + abrevHTML(ab) + "</p>" : "") + "</section>";
+    items.push('<li><span class="hoja-ley-muestra hoja-ley-hosp">' + t("HOSPITAL") + "</span><span>" + t("Venga al hospital ese día.") + "</span></li>");
+    if (lug.casa || !events.length) items.push('<li><span class="hoja-ley-muestra"><em>' + t("Casa:") + "</em></span><span>" + t("Tómelo en casa.") + "</span></li>");
+    if (lug.casa_inyeccion) items.push('<li><span class="hoja-ley-muestra"><em>' + t("Inyección:") + "</em></span><span>" + t("Inyección que se pone en casa.") + "</span></li>");
+    if (conCiclos) items.push('<li><span class="hoja-ley-muestra hoja-ley-ciclo">' + t("Ciclo 2") + "</span><span>" + t("Primer día de cada ciclo.") + "</span></li>");
+    items.push('<li><span class="hoja-ley-muestra">⚠ ' + t("Festivo") + "</span><span>" + t("Festivo o fin de semana: confirme la cita.") + "</span></li>");
+    return '<section class="hoja-leyenda"><h2 class="hoja-h2">' + t("Cómo leer el calendario") + '</h2><ul class="hoja-ley-lista">' + items.join("") + "</ul>" +
+      (ab.length ? '<p class="hoja-abrev"><span>' + t("Abreviaturas:") + "</span> " + abrevHTML(ab) + "</p>" : "") + "</section>";
   }
 
   function contactBlock(p) {
     p = p || {};
     var rows = [];
-    if (p.centro) rows.push(["Hospital", esc(p.centro), ""]);
-    if (p.nombre) rows.push(["Farmacéutico/a responsable", esc(p.nombre), ""]);
-    if (p.contacto) rows.push(["Teléfono", esc(p.contacto), " hoja-tel"]);
-    if (p.fecha) rows.push(["Fecha", esc(p.fecha), ""]);
+    if (p.centro) rows.push([t("Hospital"), esc(p.centro), ""]);
+    if (p.nombre) rows.push([t("Farmacéutico/a responsable"), esc(p.nombre), ""]);
+    if (p.contacto) rows.push([t("Teléfono"), esc(p.contacto), " hoja-tel"]);
+    if (p.fecha) rows.push([t("Fecha"), esc(p.fecha), ""]);
     if (!rows.length) return "";
-    return '<section class="hoja-contacto">' + ICONO.telefono + '<div><h2 class="hoja-contacto-titulo">Si tiene dudas, contacte con nosotros</h2><dl style="--n:' + rows.length + '">' +
+    return '<section class="hoja-contacto">' + ICONO.telefono + '<div><h2 class="hoja-contacto-titulo">' + t("Si tiene dudas, contacte con nosotros") + '</h2><dl style="--n:' + rows.length + '">' +
       rows.map(function (r) { return '<div class="hoja-contacto-fila' + r[2] + '"><dt>' + r[0] + "</dt><dd>" + r[1] + "</dd></div>"; }).join("") +
       "</dl></div></section>";
   }
@@ -405,24 +424,24 @@
   function portada(o) {
     var r = o.regimen, ctx = o.ctx, p = ctx.profesional || {};
     var h = '<header class="hoja-portada-cab"><div class="hoja-portada-id">' +
-      '<p class="hoja-kicker">Servicio de Farmacia Hospitalaria</p>' +
+      '<p class="hoja-kicker">' + t("Servicio de Farmacia Hospitalaria") + "</p>" +
       (p.centro ? '<p class="hoja-hospital">' + esc(p.centro) + "</p>" : "") +
       "</div>" + ICONO.calendario + "</header>";
-    h += '<h1 class="hoja-titulo">Su calendario de tratamiento</h1>';
+    h += '<h1 class="hoja-titulo">' + t("Su calendario de tratamiento") + "</h1>";
     var datos = [];
-    if (ctx.paciente) datos.push(["Paciente", esc(ctx.paciente), " hoja-dato-ancho"]);
-    datos.push(["Tratamiento", esc(r.nombre) + (r.linea ? ' <span class="hoja-linea">' + esc(r.linea) + "</span>" : ""), ""]);
-    if (o.first) datos.push(["Fecha de inicio", esc(fmtLong(o.first)), ""]);
-    datos.push(o.nCiclos ? ["Ciclos", String(o.nCiclos), ""] : ["Días con dosis", String(o.nDias), ""]);
+    if (ctx.paciente) datos.push([t("Paciente"), esc(ctx.paciente), " hoja-dato-ancho"]);
+    datos.push([t("Tratamiento"), esc(r.nombre) + (r.linea ? ' <span class="hoja-linea">' + esc(r.linea) + "</span>" : ""), ""]);
+    if (o.first) datos.push([t("Fecha de inicio"), esc(fmtLong(o.first)), ""]);
+    datos.push(o.nCiclos ? [t("Ciclos"), String(o.nCiclos), ""] : [t("Días con dosis"), String(o.nDias), ""]);
     h += '<dl class="hoja-datos">' + datos.map(function (d) {
       return '<div class="hoja-dato' + d[2] + '"><dt>' + d[0] + "</dt><dd>" + d[1] + "</dd></div>";
     }).join("") + "</dl>";
-    h += '<div class="hoja-mensaje" role="note">' + ICONO.info + "<p>" + MENSAJE + "</p></div>";
+    h += '<div class="hoja-mensaje" role="note">' + ICONO.info + "<p>" + mensajeTxt() + "</p></div>";
     if (ctx.indefinida) {
-      h += '<p class="hoja-indefinida"><strong>Pauta indefinida:</strong> se continúa hasta que su médico indique otra cosa.' +
-        (validIso(ctx.hasta) ? " Este calendario llega hasta el " + esc(fmtDMY(ctx.hasta)) + "." : "") + "</p>";
+      h += '<p class="hoja-indefinida"><strong>' + t("Pauta indefinida:") + "</strong> " + t("se continúa hasta que su médico indique otra cosa.") +
+        (validIso(ctx.hasta) ? " " + t("Este calendario llega hasta el {fecha}.", { fecha: esc(fmtDMY(ctx.hasta)) }) : "") + "</p>";
       if (o.schedule.recortadoHasta && validIso(o.schedule.recortadoHasta)) {
-        h += '<p class="hoja-recorte"><strong>Calendario recortado hasta ' + esc(fmtDMY(o.schedule.recortadoHasta)) + ".</strong></p>";
+        h += '<p class="hoja-recorte"><strong>' + t("Calendario recortado hasta {fecha}.", { fecha: esc(fmtDMY(o.schedule.recortadoHasta)) }) + "</strong></p>";
       }
     }
     // Espacio para las tarjetas (mm), calibrado con Chrome: portada completa (aviso, nota de pauta
@@ -437,7 +456,7 @@
   // ---------------------------------------------------------------- resumen final
   function visitsTable(list) {
     if (!list.length) return "";
-    return '<table class="hoja-tabla hoja-tabla-visitas"><thead><tr><th>Día</th><th>Medicación en el hospital</th></tr></thead><tbody>' +
+    return '<table class="hoja-tabla hoja-tabla-visitas"><thead><tr><th>' + t("Día") + "</th><th>" + t("Medicación en el hospital") + "</th></tr></thead><tbody>" +
       list.map(function (v) {
         return '<tr data-date="' + v.date + '"><td class="hoja-td-fecha">' + (v.aviso ? "⚠ " : "") + esc(fmtCorto(v.date)) + "</td><td>" + esc(v.meds) + "</td></tr>";
       }).join("") + "</tbody></table>";
@@ -457,14 +476,14 @@
     if (mismaMed(list)) {
       var filas = Math.ceil(list.length / REJ_COLS), cols = [];
       for (var c = 0; c < REJ_COLS; c++) cols.push(list.slice(c * filas, (c + 1) * filas));
-      return '<section class="hoja-visitas"><h2 class="hoja-h2">Días que tiene que venir al hospital' + (cont ? " (continuación)" : "") + "</h2>" +
-        '<p class="hoja-visitas-med">En cada visita: <b>' + esc(list[0].meds) + "</b></p>" +
+      return '<section class="hoja-visitas"><h2 class="hoja-h2">' + t("Días que tiene que venir al hospital") + (cont ? " " + t("(continuación)") : "") + "</h2>" +
+        '<p class="hoja-visitas-med">' + t("En cada visita:") + " <b>" + esc(list[0].meds) + "</b></p>" +
         '<ol class="hoja-fechas" style="--filas:' + filas + '">' + list.map(function (v) {
           return '<li data-date="' + v.date + '">' + (v.aviso ? "⚠ " : "") + esc(fmtCorto(v.date)) + "</li>";
         }).join("") + "</ol></section>";
     }
     var half = Math.ceil(list.length / 2);
-    return '<section class="hoja-visitas"><h2 class="hoja-h2">Días que tiene que venir al hospital' + (cont ? " (continuación)" : "") + "</h2>" +
+    return '<section class="hoja-visitas"><h2 class="hoja-h2">' + t("Días que tiene que venir al hospital") + (cont ? " " + t("(continuación)") : "") + "</h2>" +
       '<div class="hoja-visitas-cols">' + visitsTable(list.slice(0, half)) + visitsTable(list.slice(half)) + "</div></section>";
   }
   function medRowH(r) {
@@ -472,24 +491,24 @@
     return M.tdPad + n * M.tdLinea;
   }
   function medsBlock(rows, cont, last) {
-    var h = '<section class="hoja-casa"><h2 class="hoja-h2">Medicación en casa' + (cont ? " (continuación)" : "") + "</h2>";
-    if (!rows.length) return h + '<p class="hoja-vacia">No hay medicación para tomar en casa.</p></section>';
-    h += '<table class="hoja-tabla hoja-tabla-casa"><thead><tr><th>Medicamento</th><th>Dosis</th><th>Veces al día</th><th>Qué días</th><th>Dónde</th></tr></thead><tbody>' +
+    var h = '<section class="hoja-casa"><h2 class="hoja-h2">' + t("Medicación en casa") + (cont ? " " + t("(continuación)") : "") + "</h2>";
+    if (!rows.length) return h + '<p class="hoja-vacia">' + t("No hay medicación para tomar en casa.") + "</p></section>";
+    h += '<table class="hoja-tabla hoja-tabla-casa"><thead><tr><th>' + t("Medicamento") + "</th><th>" + t("Dosis") + "</th><th>" + t("Veces al día") + "</th><th>" + t("Qué días") + "</th><th>" + t("Dónde") + "</th></tr></thead><tbody>" +
       rows.map(function (r) {
         return "<tr><td><b>" + esc(r.farmaco) + "</b></td><td>" + esc(r.dosis) + "</td><td>" + esc(r.veces) + "</td><td>" + esc(r.dias) + "</td><td>" + esc(r.donde) + "</td></tr>";
       }).join("") + "</tbody></table>";
-    if (last) h += '<p class="hoja-nota-dias"><strong>Tome la medicación solo los días marcados en el calendario.</strong></p>';
+    if (last) h += '<p class="hoja-nota-dias"><strong>' + t("Tome la medicación solo los días marcados en el calendario.") + "</strong></p>";
     return h + "</section>";
   }
 
   // Devuelve una lista de páginas de resumen [{html, h}]; la última lleva el descargo.
   function summaryPages(visits, meds, budget) {
     var pages = [];
-    var noVisits = '<section class="hoja-visitas"><h2 class="hoja-h2">Días que tiene que venir al hospital</h2><p class="hoja-vacia">No hay visitas al hospital en este calendario.</p></section>';
+    var noVisits = '<section class="hoja-visitas"><h2 class="hoja-h2">' + t("Días que tiene que venir al hospital") + '</h2><p class="hoja-vacia">' + t("No hay visitas al hospital en este calendario.") + "</p></section>";
     var visitsAll = visits.length ? M.h2 + colsH(visits) : M.h2 + 10;
     var medsH = M.h2 + (meds.length ? M.th + meds.reduce(function (s, r) { return s + medRowH(r); }, 0) + M.nota : 10);
     var tail = M.descargo;
-    var desc = '<p class="hoja-descargo">' + DESCARGO + "</p>";
+    var desc = '<p class="hoja-descargo">' + descargoTxt() + "</p>";
     if (visitsAll + M.bloqueSep + medsH + tail <= budget) {
       return [{ html: (visits.length ? visitsBlock(visits, false) : noVisits) + medsBlock(meds, false, true) + desc, h: visitsAll + M.bloqueSep + medsH + tail }];
     }
@@ -560,19 +579,19 @@
     }
 
     var total = pages.length;
-    var cabTxt = p.centro ? esc(p.centro) : "Su calendario de tratamiento";
+    var cabTxt = p.centro ? esc(p.centro) : t("Su calendario de tratamiento");
     var quien = (ctx.paciente ? esc(ctx.paciente) + " · " : "") + esc(regimen.nombre);
     var html = '<article class="hoja" data-paginas="' + total + '">';
     pages.forEach(function (pg, i) {
       html += '<section class="hoja-pagina hoja-pagina-' + pg.kind + '" data-pagina="' + (i + 1) + '">';
-      var banner = pendiente ? '<p class="aviso-pendiente hoja-banner"><span aria-hidden="true">⚠</span> ' + BANNER + "</p>" : "";
+      var banner = pendiente ? '<p class="aviso-pendiente hoja-banner"><span aria-hidden="true">⚠</span> ' + bannerTxt() + "</p>" : "";
       if (pg.kind === "portada") html += banner;
       else {
         html += '<header class="hoja-cab-pag"><p class="hoja-cab-hosp">' + cabTxt + '</p><p class="hoja-cab-quien">' + quien + "</p></header>" + banner;
-        if (pg.kind === "meses" && ab.length) html += '<p class="hoja-abrev hoja-abrev-pag"><span>Abreviaturas:</span> ' + abrevHTML(ab) + "</p>";
+        if (pg.kind === "meses" && ab.length) html += '<p class="hoja-abrev hoja-abrev-pag"><span>' + t("Abreviaturas:") + "</span> " + abrevHTML(ab) + "</p>";
       }
       html += '<div class="hoja-cuerpo">' + pg.html + "</div>";
-      html += '<footer class="hoja-pie-pag"><p class="hoja-pie-msg">' + MENSAJE + '</p><p class="hoja-pie-num">Hoja ' + (i + 1) + " de " + total + "</p></footer>";
+      html += '<footer class="hoja-pie-pag"><p class="hoja-pie-msg">' + mensajeTxt() + '</p><p class="hoja-pie-num">' + t("Hoja {n} de {total}", { n: i + 1, total: total }) + "</p></footer>";
       html += "</section>";
     });
     return html + "</article>";

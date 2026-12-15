@@ -6,11 +6,29 @@
   // Los eventos NO vienen ordenados por fecha dentro de un ciclo: se agrupan aquí.
   // En pautas por intervalo, cycles = [] y event.cycle = nº de dosis.
 
-  var WD = ["lun.", "mar.", "mié.", "jue.", "vie.", "sáb.", "dom."];
-  var MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-  var MES_LARGO = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
+  // Traducción (ES por defecto; EN con RxI18n). Clave = texto en español.
+  var t = function (s, p) {
+    return window.RxI18n ? window.RxI18n.t(s, p) : String(s).replace(/\{(\w+)\}/g, function (m, k) { return p && p[k] !== undefined ? p[k] : m; });
+  };
+  var pickL = function (es, en) { return window.RxI18n ? window.RxI18n.pick(es, en) : es; };
+  var isEN = function () { return !!window.RxI18n && window.RxI18n.lang() === "en"; };
+  var region = function () { return window.RxI18n ? window.RxI18n.region() : "ES"; };
+
+  // La semana sigue empezando en lunes en los dos idiomas; solo cambian las etiquetas.
+  var WD_ES = ["lun.", "mar.", "mié.", "jue.", "vie.", "sáb.", "dom."];
+  var WD_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var MES_ES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  var MES_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var MES_LARGO_ES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
     "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-  var CAB = ["L", "M", "X", "J", "V", "S", "D"];
+  var MES_LARGO_EN = ["January", "February", "March", "April", "May", "June", "July", "August",
+    "September", "October", "November", "December"];
+  var CAB_ES = ["L", "M", "X", "J", "V", "S", "D"];
+  var CAB_EN = ["M", "T", "W", "T", "F", "S", "S"];
+  function WD() { return pickL(WD_ES, WD_EN); }
+  function MES() { return pickL(MES_ES, MES_EN); }
+  function MES_LARGO() { return pickL(MES_LARGO_ES, MES_LARGO_EN); }
+  function CAB() { return pickL(CAB_ES, CAB_EN); }
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -32,16 +50,17 @@
     return t.getFullYear() + "-" + pad(t.getMonth() + 1) + "-" + pad(t.getDate());
   }
 
-  // "sáb. 21 nov"
+  // "sáb. 21 nov" (inglés: "Sat Nov 21")
   function fmtShort(iso) {
-    return WD[RxEngine.isoDow(iso)] + " " + Number(iso.slice(8)) + " " + MES[Number(iso.slice(5, 7)) - 1];
+    var wd = WD()[RxEngine.isoDow(iso)], mes = MES()[Number(iso.slice(5, 7)) - 1], dia = Number(iso.slice(8));
+    return isEN() ? wd + " " + mes + " " + dia : wd + " " + dia + " " + mes;
   }
 
   function conflicts(schedule) {
     var seen = {};
     schedule.events.forEach(function (e) {
       if (e.lugar !== "hospital") return;
-      if (RxEngine.isoDow(e.date) >= 5 || RxEngine.holidayName(e.date)) seen[e.date] = true;
+      if (RxEngine.isoDow(e.date) >= 5 || RxEngine.holidayName(e.date, region())) seen[e.date] = true;
     });
     return Object.keys(seen).sort();
   }
@@ -59,22 +78,28 @@
     return first === null ? null : { first: first, last: last };
   }
 
+  // «08:00 y 20:00» / «08:00, 12:00 and 20:00»
+  function listaHoras(hs) {
+    if (isEN() && hs.length > 1) return hs.slice(0, -1).join(", ") + " and " + hs[hs.length - 1];
+    return hs.join(" y ");
+  }
+
   function dayCell(iso, evs, cycleStart) {
     var hospital = evs.some(function (e) { return e.lugar === "hospital"; });
-    var h = RxEngine.holidayName(iso);
+    var h = RxEngine.holidayName(iso, region());
     var cls = "dia" + (hospital ? " dia-hospital" : "") + (RxEngine.isoDow(iso) >= 5 ? " finde" : "") + (h ? " festivo" : "");
     var html = '<div class="' + cls + '" data-date="' + iso + '"' + (h ? ' title="' + esc(h) + '"' : "") + ">";
     html += '<span class="num">' + Number(iso.slice(8)) + "</span>";
     if (cycleStart) {
       html += '<span class="ciclo-ini" data-ciclo-inicio="' + cycleStart.n + '" data-date="' + iso + '">C' + cycleStart.n + "</span>";
     }
-    if (hospital) html += '<span class="etq-hospital"><span class="etq-largo">HOSPITAL</span><span class="etq-corto" aria-hidden="true">HOSP.</span></span>';
+    if (hospital) html += '<span class="etq-hospital"><span class="etq-largo">' + t("HOSPITAL") + '</span><span class="etq-corto" aria-hidden="true">' + t("HOSP.") + '</span></span>';
     // Dentro del día: por hora de la primera toma (las que no tienen hora, al final y en su orden).
     var hora0 = function (e) { return e.horas && e.horas.length ? e.horas[0] : "99:99"; };
     evs.slice().sort(function (a, b) { var x = hora0(a), y = hora0(b); return x < y ? -1 : x > y ? 1 : 0; }).forEach(function (e) {
       var hs = e.horas && e.horas.length ? e.horas : [];
-      var tip = e.farmaco + " · " + e.dosis + (e.veces > 1 ? " · " + e.veces + " veces al día" : "") +
-        (hs.length ? " · a las " + hs.join(" y ") : "") + (e.etiqueta ? " · " + e.etiqueta : "");
+      var tip = e.farmaco + " · " + e.dosis + (e.veces > 1 ? " · " + t("{n} veces al día", { n: e.veces }) : "") +
+        (hs.length ? " · " + t("a las {horas}", { horas: listaHoras(hs) }) : "") + (e.etiqueta ? " · " + e.etiqueta : "");
       html += '<span class="pildora lugar-' + esc(e.lugar) + '" title="' + esc(tip) + '">' + esc(e.abrev) + "</span>";
       // Horas visibles en la celda (el tooltip no existe en pantallas táctiles); sin horas, «×N» si hay varias tomas.
       if (hs.length) html += '<span class="horas">' + hs.map(esc).join(" ") + "</span>";
@@ -97,8 +122,8 @@
     while (y < yEnd || (y === yEnd && m <= mEnd)) {
       var firstIso = y + "-" + pad(m) + "-01";
       var days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-      out += '<section class="mes"><h3>' + MES_LARGO[m - 1] + " " + y + '</h3><div class="mes-grid">';
-      CAB.forEach(function (c) { out += '<div class="cab">' + c + "</div>"; });
+      out += '<section class="mes"><h3>' + MES_LARGO()[m - 1] + " " + y + '</h3><div class="mes-grid">';
+      CAB().forEach(function (c) { out += '<div class="cab">' + c + "</div>"; });
       for (var i = 0; i < RxEngine.isoDow(firstIso); i++) out += '<div class="vacio"></div>';
       for (var d = 1; d <= days; d++) {
         var iso = y + "-" + pad(m) + "-" + pad(d);
@@ -118,8 +143,10 @@
 
   var HASTA_DEFECTO = "2027-12-31";
 
-  // "2027-12-31" -> "31/12/2027"
-  function fmtDMY(iso) { return iso.slice(8) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4); }
+  // "2027-12-31" -> "31/12/2027" (inglés: "12/31/2027")
+  function fmtDMY(iso) {
+    return isEN() ? iso.slice(5, 7) + "/" + iso.slice(8) + "/" + iso.slice(0, 4) : iso.slice(8) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4);
+  }
 
   // Recorta una agenda construida con el tope del motor a la fecha "hasta".
   // Devuelve { schedule, recortadoHasta }: recortadoHasta (iso) solo si el tope de 60
@@ -144,32 +171,34 @@
   function renderAvisos(regimen, schedule) {
     var html = "";
     if (schedule.ajusteN) {
-      html += '<p class="aviso aviso-ajuste" role="alert"><strong>Valor de «' + (schedule.cycles.length ? "Ciclos" : "Dosis") + '» ajustado.</strong> ' +
-        "Ha escrito «" + (schedule.ajusteN.pedido === "" ? "vacío" : esc(schedule.ajusteN.pedido)) + "»; se han calendarizado " +
-        schedule.ajusteN.efectivo + " (solo se admiten números enteros de 1 a 60).</p>";
+      var ajPar = { pedido: schedule.ajusteN.pedido === "" ? t("vacío") : esc(schedule.ajusteN.pedido), n: schedule.ajusteN.efectivo };
+      html += '<p class="aviso aviso-ajuste" role="alert">' + (schedule.cycles.length
+        ? t("<strong>Valor de «Ciclos» ajustado.</strong> Ha escrito «{pedido}»; se han calendarizado {n} (solo se admiten números enteros de 1 a 60).", ajPar)
+        : t("<strong>Valor de «Dosis» ajustado.</strong> Ha escrito «{pedido}»; se han calendarizado {n} (solo se admiten números enteros de 1 a 60).", ajPar)) + "</p>";
     }
     if (schedule.recortadoHasta) {
-      html += '<p class="aviso aviso-recorte" role="alert"><strong>Calendario recortado hasta ' + fmtDMY(schedule.recortadoHasta) +
-        ".</strong> El motor calcula como máximo 60 " + (schedule.cycles.length ? "ciclos" : "dosis") +
-        " y no llega a la fecha «Calendario hasta».</p>";
+      var recPar = { fecha: fmtDMY(schedule.recortadoHasta) };
+      html += '<p class="aviso aviso-recorte" role="alert">' + (schedule.cycles.length
+        ? t("<strong>Calendario recortado hasta {fecha}.</strong> El motor calcula como máximo 60 ciclos y no llega a la fecha «Calendario hasta».", recPar)
+        : t("<strong>Calendario recortado hasta {fecha}.</strong> El motor calcula como máximo 60 dosis y no llega a la fecha «Calendario hasta».", recPar)) + "</p>";
     }
     if (regimen.estado !== "validado") {
-      html += '<p class="aviso aviso-pendiente"><strong>Esquema pendiente de validación.</strong> ' +
-        "No usar con pacientes hasta que un farmacéutico lo valide frente a la fuente.</p>";
+      html += '<p class="aviso aviso-pendiente">' +
+        t("<strong>Esquema pendiente de validación.</strong> No usar con pacientes hasta que un farmacéutico lo valide frente a la fuente.") + "</p>";
     }
     if (regimen.supuestos && regimen.supuestos.length) {
-      html += '<div class="aviso aviso-supuestos"><strong>Supuestos</strong>' + list(regimen.supuestos, "lista-avisos") + "</div>";
+      html += '<div class="aviso aviso-supuestos"><strong>' + t("Supuestos") + '</strong>' + list(regimen.supuestos, "lista-avisos") + "</div>";
     }
     if (regimen.notas && regimen.notas.length) {
-      html += '<div class="aviso aviso-notas"><strong>Notas</strong>' + list(regimen.notas, "lista-avisos") + "</div>";
+      html += '<div class="aviso aviso-notas"><strong>' + t("Notas") + '</strong>' + list(regimen.notas, "lista-avisos") + "</div>";
     }
     var conf = conflicts(schedule);
     if (conf.length) {
       var txt = conf.map(function (iso) {
-        var h = RxEngine.holidayName(iso);
+        var h = RxEngine.holidayName(iso, region());
         return fmtShort(iso) + (h ? " (" + h + ")" : "");
       }).join(", ");
-      html += '<p class="aviso aviso-conflictos"><strong>Visitas al hospital en fin de semana o festivo:</strong> ' + esc(txt) + ".</p>";
+      html += '<p class="aviso aviso-conflictos">' + t("<strong>Visitas al hospital en fin de semana o festivo:</strong> {lista}.", { lista: esc(txt) }) + "</p>";
     }
     return html;
   }
@@ -215,11 +244,11 @@
       '<label><span id="cal_ciclos_lbl">Ciclos</span> <input id="cal_ciclos" type="number" inputmode="numeric" min="1" max="60"></label> ' +
       '<label class="cal-check"><span><input type="checkbox" id="cal_indefinida"> Pauta indefinida (se continúa hasta que su médico indique otra cosa)</span></label> ' +
       '<label>Calendario hasta <input type="date" id="cal_hasta" value="' + HASTA_DEFECTO + '"></label>' +
-      '<div id="cal_retrasos" class="cal-retrasos"></div></form></div>' +
+      '<div id="cal_retrasos" class="cal-retrasos" translate="no"></div></form></div>' +
       '<div class="cal-der">' +
-      '<div id="cal_resumen" class="cal-resumen"><span id="cal_resumen_txt"></span></div>' +
-      '<div id="cal_avisos" class="cal-avisos"></div>' +
-      '<div id="cal_meses" class="cal-meses"></div></div></div></section>' +
+      '<div id="cal_resumen" class="cal-resumen" translate="no"><span id="cal_resumen_txt" translate="no"></span></div>' +
+      '<div id="cal_avisos" class="cal-avisos" translate="no"></div>' +
+      '<div id="cal_meses" class="cal-meses" translate="no"></div></div></div></section>' +
       '<section class="cal-subpanel"' + panelAttrs("informe") + ">" +
       '<form class="cal-form" onsubmit="return false">' +
       '<label>Identificador del paciente (opcional, no se guarda) <input id="cal_paciente" type="text" autocomplete="off"></label> ' +
@@ -227,7 +256,7 @@
       '<label>Farmacéutico/a responsable <input id="inf_farmaceutico" type="text" autocomplete="off"></label> ' +
       '<label>Teléfono de contacto <input id="inf_telefono" type="text" inputmode="tel" autocomplete="off"></label> ' +
       '<button type="button" id="cal_imprimir" class="btn">Imprimir hoja del paciente</button></form>' +
-      '<div id="informe_preview" class="informe-preview" aria-label="Vista previa del informe"></div></section>';
+      '<div id="informe_preview" class="informe-preview" aria-label="Vista previa del informe" translate="no"></div></section>';
 
     var farRoot = root.querySelector("#farmacos_root");
     if (farRoot && window.RxFarmacos && window.RxCima) window.RxFarmacos.mount(farRoot);
@@ -265,13 +294,16 @@
           var v = state.delays[i.getAttribute("data-delay")];
           var want = v === undefined ? "" : String(v);
           if (i.value !== want && document.activeElement !== i) i.value = want;
+          // El rótulo cambia con el idioma; el campo (y lo escrito) se conserva.
+          var lab = i.parentNode;
+          if (lab && lab.firstChild && lab.firstChild.nodeType === 3) lab.firstChild.nodeValue = t("Retraso C{n} (días)", { n: i.getAttribute("data-delay") }) + " ";
         });
         retEl.hidden = false;
         return;
       }
       var html = "";
       need.forEach(function (c) {
-        html += '<label>Retraso C' + c + ' (días) <input type="number" min="0" data-delay="' + c + '" value="' +
+        html += '<label>' + t("Retraso C{n} (días)", { n: c }) + ' <input type="number" min="0" data-delay="' + c + '" value="' +
           esc(state.delays[c] === undefined ? "" : state.delays[c]) + '"></label> ';
       });
       retEl.innerHTML = html;
@@ -285,9 +317,9 @@
       if (!start) return { r: r, schedule: null };
       if (indefEl.checked) {
         var hasta = hastaEl.value;
-        if (!validIso(hasta)) return { r: r, schedule: null, error: "Indique una fecha válida en «Calendario hasta»." };
+        if (!validIso(hasta)) return { r: r, schedule: null, error: t("Indique una fecha válida en «Calendario hasta».") };
         if (start > hasta) {
-          return { r: r, schedule: null, error: "La fecha de inicio es posterior a «Calendario hasta» (" + fmtDMY(hasta) + "): no hay nada que calendarizar." };
+          return { r: r, schedule: null, error: t("La fecha de inicio es posterior a «Calendario hasta» ({fecha}): no hay nada que calendarizar.", { fecha: fmtDMY(hasta) }) };
         }
         var full = RxEngine.buildSchedule(r, { start: start, n: 60, delays: state.delays });
         var cov = cubrirHasta(full, hasta);
@@ -307,9 +339,9 @@
     function paintResumen() {
       var r = regimen();
       root.querySelector("#cal_resumen_txt").textContent = r
-        ? r.nombre + " · " + (r.estado === "validado" ? "validada" : "pendiente de validación")
-        : "Defina la pauta para ver el calendario.";
-      lblEl.textContent = r && r.tipo === "intervalo" ? "Dosis" : "Ciclos";
+        ? (r.estado === "validado" ? t("{nombre} · validada", { nombre: r.nombre }) : t("{nombre} · pendiente de validación", { nombre: r.nombre }))
+        : t("Defina la pauta para ver el calendario.");
+      lblEl.textContent = r && r.tipo === "intervalo" ? t("Dosis") : t("Ciclos");
     }
 
     function paint(rebuildDelayInputs) {
@@ -317,13 +349,13 @@
       var b = build();
       if (!b) {
         mesesEl.innerHTML = "";
-        avisosEl.innerHTML = '<p class="aviso">Complete la pauta (fármaco, dosis y días) para ver el calendario.</p>';
+        avisosEl.innerHTML = '<p class="aviso">' + t("Complete la pauta (fármaco, dosis y días) para ver el calendario.") + "</p>";
         retEl.innerHTML = ""; retEl.hidden = true;
         paintPreview();
         return;
       }
       if (!b.schedule) {
-        avisosEl.innerHTML = '<p class="aviso">' + esc(b.error || "Indique una fecha de inicio válida.") + "</p>";
+        avisosEl.innerHTML = '<p class="aviso">' + esc(b.error || t("Indique una fecha de inicio válida.")) + "</p>";
         mesesEl.innerHTML = "";
         paintPreview();
         return;
@@ -360,9 +392,10 @@
     function paintPreview() {
       var host = root.querySelector("#informe_preview");
       if (!host) return;
+      host.setAttribute("aria-label", t("Vista previa del informe"));
       var b = build();
       if (!window.RxSheet || !b || !b.schedule) {
-        host.innerHTML = '<p class="aviso">' + esc(b && b.error ? b.error : "Defina la pauta y una fecha de inicio válida para ver el informe.") + "</p>";
+        host.innerHTML = '<p class="aviso">' + esc(b && b.error ? b.error : t("Defina la pauta y una fecha de inicio válida para ver el informe.")) + "</p>";
         return;
       }
       host.innerHTML = sheetHTML(b);
@@ -373,12 +406,12 @@
     function imprimir() {
       var b = build();
       if (!b) {
-        avisosEl.innerHTML = '<p class="aviso">Complete la pauta (fármaco, dosis y días) antes de imprimir.</p>';
+        avisosEl.innerHTML = '<p class="aviso">' + t("Complete la pauta (fármaco, dosis y días) antes de imprimir.") + "</p>";
         goSub("calendario");
         return;
       }
       if (!b.schedule) {
-        avisosEl.innerHTML = '<p class="aviso">' + esc(b.error || "Indique una fecha de inicio válida.") + "</p>";
+        avisosEl.innerHTML = '<p class="aviso">' + esc(b.error || t("Indique una fecha de inicio válida.")) + "</p>";
         goSub("calendario");
         return;
       }
@@ -472,8 +505,8 @@
         '<p class="cb-ayuda">Defina qué se toma y cuándo; el calendario se actualiza al escribir. ' +
         "¿Parte de un medicamento? Búsquelo en <strong>Fármacos</strong> y pulse «Usar en el calendario». " +
         "La dosis es solo un texto: la herramienta no calcula dosis.</p>" +
-        '<div id="cb_origen" class="aviso cb-origen" hidden><span id="cb_origen_txt"></span> ' +
-        '<label class="cb-prop" hidden>Propuesta de la ficha <select id="cb_propuesta"></select></label></div>' +
+        '<div id="cb_origen" class="aviso cb-origen" hidden><span id="cb_origen_txt" translate="no"></span> ' +
+        '<label class="cb-prop" hidden>Propuesta de la ficha <select id="cb_propuesta" translate="no"></select></label></div>' +
         '<p class="cb-ejemplos">Ejemplos: <button type="button" class="btn btn-sec" id="cal_ej_bio">Biológico cada N semanas</button> ' +
         '<button type="button" class="btn btn-sec" id="cal_ej_oral">Oral días 1–21 de 28</button></p>' +
         '<div class="cb-campos">' +
@@ -485,7 +518,7 @@
         '<p><button type="button" class="btn btn-sec" id="cb_add">Añadir fármaco</button></p>' +
         '<label class="cb-indef"><span><input type="checkbox" id="cb_validada"> Pauta revisada y validada por el farmacéutico ' +
         "(si no se marca, la hoja lleva el aviso «NO ENTREGAR AL PACIENTE»)</span></label>" +
-        '<p id="cb_estado" class="cb-estado" role="status" aria-live="polite"></p>';
+        '<p id="cb_estado" class="cb-estado" role="status" aria-live="polite" translate="no"></p>';
       addRow();
       applyTipo();
     }
@@ -514,7 +547,7 @@
         state.error = "";
       } catch (err) {
         state.pauta = null;
-        state.error = err && err.message ? err.message : "La pauta no es válida.";
+        state.error = err && err.message ? err.message : t("La pauta no es válida.");
       }
       pautaEl.querySelector("#cb_estado").textContent = state.error;
     }
@@ -542,7 +575,7 @@
       else if (btn.hasAttribute("data-quitar")) {
         var rows = pautaEl.querySelectorAll(".cb-item");
         if (rows.length > 1) { btn.closest(".cb-item").remove(); onPauta(); }
-        else pautaEl.querySelector("#cb_estado").textContent = "Debe quedar al menos un fármaco.";
+        else pautaEl.querySelector("#cb_estado").textContent = t("Debe quedar al menos un fármaco.");
       }
     });
 
@@ -564,7 +597,7 @@
         if (vd && it.veces_al_dia === "") { vd.value = ""; vd.setAttribute("placeholder", "sin dato en la ficha (vacío = 1): indíquelo"); }
       });
       applyTipo();
-      setOrigen(f.origen ? f.origen + (f.frase ? " Frase de la ficha: «" + f.frase + "»." : "") : "");
+      setOrigen(f.origen ? function () { return origenFicha(f); } : null);
       if (f.n) { state.nManual = String(f.n); }
       indefEl.checked = !!f.indefinida;
       cicEl.value = state.nManual;
@@ -582,12 +615,21 @@
     }
     var pick = { seq: 0, props: [], med: null };
 
-    function setOrigen(t) {
-      var o = pautaEl.querySelector("#cb_origen");
-      pautaEl.querySelector("#cb_origen_txt").textContent = t || "";
-      if (!t) pautaEl.querySelector(".cb-prop").hidden = true;
-      o.hidden = !t;
+    // fn() devuelve el HTML (ya escapado) del origen en el idioma actual, o null para ocultarlo; así se puede
+    // volver a calcular al cambiar de idioma. Lo que viene de la ficha de CIMA (español) va con lang="es".
+    var origenFn = null;
+    function esFicha(txt) { return '<span lang="es">' + esc(txt) + "</span>"; }
+    function origenFicha(f) {
+      return esFicha(f.origen) + (f.frase ? " " + t("Frase de la ficha: «{frase}».", { frase: esFicha(f.frase) }) : "");
     }
+    function pintarOrigen() {
+      var o = pautaEl.querySelector("#cb_origen");
+      var h = origenFn ? origenFn() : null;
+      pautaEl.querySelector("#cb_origen_txt").innerHTML = h || "";
+      if (!h) pautaEl.querySelector(".cb-prop").hidden = true;
+      o.hidden = !h;
+    }
+    function setOrigen(fn) { origenFn = fn || null; pintarOrigen(); }
 
     function setField(row, k, v) {
       var e = row.querySelector('[data-f="' + k + '"]');
@@ -607,10 +649,12 @@
         var it = f.items[0];
         Object.keys(it).forEach(function (c) { if (c !== "dosis" && c !== "lugar") setField(row, c, it[c]); });
         if (f.tipo !== tipoEl().value) {
-          setOrigen("La propuesta de la ficha es de otro tipo (" + (f.tipo === "intervalo" ? "por intervalo" : "por ciclos") +
-            "): se ha copiado el nombre; complete los días a mano.");
+          setOrigen(function () {
+            return esc(t("La propuesta de la ficha es de otro tipo ({tipo}): se ha copiado el nombre; complete los días a mano.",
+              { tipo: f.tipo === "intervalo" ? t("por intervalo") : t("por ciclos") }));
+          });
         } else {
-          setOrigen(f.origen + (f.frase ? " Frase de la ficha: «" + f.frase + "»." : ""));
+          setOrigen(function () { return origenFicha(f); });
         }
         recompute(); paint(true);
       }
@@ -621,6 +665,7 @@
         sel.textContent = "";
         pick.props.forEach(function (p, i) {
           var o = document.createElement("option");
+          o.setAttribute("lang", "es");
           o.value = String(i);
           o.textContent = (i + 1) + "/" + pick.props.length + ": «" + (p.frase || "").slice(0, 70) + ((p.frase || "").length > 70 ? "…" : "") + "»";
           sel.appendChild(o);
@@ -665,7 +710,9 @@
       if (!row.querySelector('[data-f="abrev"]').value) setField(row, "abrev", nombre.slice(0, 4));
       pick.med = { nombre: m.nombre, pactivos: m.pactivos, nregistro: m.nregistro };
       pick.props = [];
-      setOrigen("Cargando el apartado 4.2 de la ficha técnica de " + (m.nombre || nombre) + " en CIMA…");
+      setOrigen(function () {
+        return t("Cargando el apartado 4.2 de la ficha técnica de {nombre} en CIMA…", { nombre: '<span lang="es">' + esc(m.nombre || nombre) + "</span>" });
+      });
       recompute(); paint(true);
       var c;
       try { c = cimaClient().apartado(m.nregistro, "4.2"); } catch (e) { c = Promise.reject(e); }
@@ -673,7 +720,9 @@
         if (my !== pick.seq) return;
         var res = window.RxPosologia ? window.RxPosologia.extraer(r.texto) : { propuestas: [] };
         if (!res.propuestas.length) {
-          setOrigen("La ficha técnica de " + (m.nombre || nombre) + " no permite proponer una pauta automática: complete los días a mano.");
+          setOrigen(function () {
+            return t("La ficha técnica de {nombre} no permite proponer una pauta automática: complete los días a mano.", { nombre: '<span lang="es">' + esc(m.nombre || nombre) + "</span>" });
+          });
           enfocarFalta(row);
           return;
         }
@@ -681,7 +730,9 @@
         mostrarPropuesta(row, mejorPropuesta(pick.props, m.nombre));
       }, function (e) {
         if (my !== pick.seq) return;
-        setOrigen("No se pudo obtener la ficha técnica (" + ((e && e.message) || "error") + "): complete la pauta a mano.");
+        setOrigen(function () {
+          return t("No se pudo obtener la ficha técnica ({motivo}): complete la pauta a mano.", { motivo: '<span lang="es">' + esc((e && e.message) || t("error")) + "</span>" });
+        });
         enfocarFalta(row);
       });
     }
@@ -770,6 +821,16 @@
     paintIndef();
     recompute();
     paint(true);
+
+    // Cambio de idioma en caliente: se recalcula lo generado (mensaje de la pauta, avisos, meses, informe, origen);
+    // los campos del formulario no se recrean, así que no se pierde nada de lo escrito.
+    if (window.RxI18n && typeof window.RxI18n.onChange === "function") {
+      window.RxI18n.onChange(function () {
+        recompute();
+        paint(true);
+        pintarOrigen();
+      });
+    }
   }
 
   window.RxCalendar = { mount: mount, precargar: function (f) { return precargarImpl ? precargarImpl(f) : false; }, renderMonths: renderMonths, conflicts: conflicts };
