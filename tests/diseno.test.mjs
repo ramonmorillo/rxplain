@@ -9,6 +9,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 const norm = (t) => String(t).replace(/\s+/g, " ").trim();
 const html = read("index.html");
+// Todo el JavaScript de la herramienta, incluidos los diccionarios de js/i18n/
+const fuentesJs = () => [...fs.readdirSync(path.join(root, "js")).filter((f) => f.endsWith(".js")).map((f) => "js/" + f), ...fs.readdirSync(path.join(root, "js/i18n")).filter((f) => f.endsWith(".js")).map((f) => "js/i18n/" + f)].map(read).join("\n");
 const tema = read("css/tema.css");
 
 // ---------------------------------------------------------------- estructura y accesibilidad
@@ -108,7 +110,7 @@ test("el pie muestra autoría, fechas, versión, copyright y enlaces legales", a
   const dom = await loadPage();
   const f = norm(dom.window.document.querySelector(".siteFooter").textContent);
   for (const t of [
-    "Ramón Morillo", "Farmacia Hospitalaria", "Creada en febrero de 2026", "Versión 2.0", "Actualizada en noviembre de 2026",
+    "Ramón Morillo", "Farmacia Hospitalaria", "Creada en febrero de 2026", "Versión 2.1", "Actualizada en diciembre de 2026",
     "© 2026 Ramón Morillo. Todos los derechos reservados.", "Uso gratuito para fines profesionales y docentes",
     "Aviso legal y propiedad", "Privacidad", "Guía de uso", "No sustituye el juicio clínico", "CIMA/AEMPS", "No guarda datos del paciente",
   ]) assert.ok(f.includes(t), "falta en el pie: " + t);
@@ -128,7 +130,7 @@ test("el aviso legal cubre titularidad, propiedad, responsabilidad, privacidad, 
   for (const frase of [
     "Todos los derechos reservados", "uso gratuito de la herramienta con fines profesionales y docentes",
     "Requiere autorización del autor", "No sustituye el juicio clínico", "RxPlain no guarda datos", "nunca datos del paciente",
-    "GitHub Pages", "no está afiliado ni respaldado por la AEMPS", "Versión 2.0", "Versión 1.0", "febrero de 2026", "noviembre de 2026",
+    "GitHub Pages", "no está afiliado ni respaldado por la AEMPS", "Versión 2.1", "Versión 2.0", "Versión 1.0", "febrero de 2026", "noviembre de 2026", "diciembre de 2026",
   ]) assert.ok(t.includes(frase), "falta en el aviso legal: " + frase);
   // todo enlace del pie a una sección legal existe
   for (const a of d.querySelectorAll('.siteFooter a[data-goto-tab="legal"]')) {
@@ -146,9 +148,9 @@ test("coherencia: versión y fechas son las mismas en el pie, el aviso legal y l
   const guia = norm(d.getElementById("tab-guia").textContent);
   const versionPie = /Versión (\d+\.\d+)/.exec(pie)[1];
   assert.match(legal, new RegExp("La versión actual es la " + versionPie.replace(".", "\\.")));
-  assert.ok(legal.includes("Versión " + versionPie + " (noviembre de 2026)"));
+  assert.ok(legal.includes("Versión " + versionPie + " (diciembre de 2026)"));
   assert.ok(pie.includes("Creada en febrero de 2026") && legal.includes("febrero de 2026"));
-  assert.ok(/noviembre de 2026/.test(guia), "la guía indica su fecha de actualización");
+  assert.ok(/diciembre de 2026/.test(guia), "la guía indica su fecha de actualización");
   // el copyright coincide con el año de creación
   assert.ok(pie.includes("© 2026"));
   dom.window.close();
@@ -159,14 +161,14 @@ test("la privacidad declarada coincide con el comportamiento: sin cookies ni alm
   assert.equal(dom.window.document.cookie, "");
   dom.window.close();
   // el código no usa almacenamiento del navegador (ni cookies) en ningún módulo
-  const codigo = fs.readdirSync(path.join(root, "js")).map((f) => read("js/" + f)).join("\n");
+  const codigo = fuentesJs();
   assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie\s*=/.test(codigo), "uso de almacenamiento del navegador");
   // ni scripts, hojas de estilo, imágenes ni fuentes de terceros (la web funciona sin red y no la usa para analítica)
   assert.deepEqual(html.match(/<(script|link|img|iframe)\b[^>]*\s(src|href)="https?:\/\/[^"]+"/gi) || [], [], "recursos externos en index.html");
   for (const f of ["tema.css", "rxplain.css", "calendario.css", "guia.css"]) {
     assert.ok(!/@import|url\(\s*["']?https?:/i.test(read("css/" + f)), "recurso externo en " + f);
   }
-  const fuentes = fs.readdirSync(path.join(root, "js")).map((f) => read("js/" + f)).join("\n");
+  const fuentes = fuentesJs();
   assert.ok(!/google-analytics|googletagmanager|goatcounter|plausible|hotjar|matomo|fbq\(/i.test(fuentes + html), "no hay analítica ni contador");
 });
 

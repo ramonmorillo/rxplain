@@ -58,7 +58,45 @@
     return fromUtc(Date.UTC(y, month - 1, day));
   }
 
-  function holidayName(iso) {
+  // ---- Festivos federales de EE. UU. (versión en inglés). Se señala el día «observado» (viernes si cae en sábado,
+  // lunes si cae en domingo), como las oficinas federales. No incluye festivos estatales ni locales.
+  function usNth(y, m, dow, n) {            // dow: 0 = lunes … 6 = domingo; n = 1.. o -1 (último)
+    var first = y + "-" + (m < 10 ? "0" : "") + m + "-01";
+    var firstDow = isoDow(first);
+    var day = 1 + ((dow - firstDow + 7) % 7);
+    if (n > 0) return isoAdd(first, day - 1 + (n - 1) * 7);
+    var dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    var d = day; while (d + 7 <= dim) d += 7;
+    return isoAdd(first, d - 1);
+  }
+  function usObserved(iso) {
+    var w = isoDow(iso);
+    return w === 5 ? isoAdd(iso, -1) : w === 6 ? isoAdd(iso, 1) : iso;
+  }
+  function usHolidays(y) {
+    var m = {};
+    var put = function (iso, name, obs) { m[iso] = obs ? name + " (observed)" : name; };
+    [["01-01", "New Year's Day"], ["06-19", "Juneteenth"], ["07-04", "Independence Day"], ["11-11", "Veterans Day"], ["12-25", "Christmas Day"]].forEach(function (f) {
+      var d = y + "-" + f[0], o = usObserved(d);
+      put(o, f[1], o !== d);
+    });
+    put(usNth(y, 1, 0, 3), "Martin Luther King Jr. Day");
+    put(usNth(y, 2, 0, 3), "Presidents' Day");
+    put(usNth(y, 5, 0, -1), "Memorial Day");
+    put(usNth(y, 9, 0, 1), "Labor Day");
+    put(usNth(y, 10, 0, 2), "Columbus / Indigenous Peoples' Day");
+    put(usNth(y, 11, 3, 4), "Thanksgiving");
+    return m;
+  }
+  function usHolidayName(iso) {
+    var y = +iso.slice(0, 4);
+    // el 1 de enero del año siguiente puede observarse el 31 de diciembre de este año
+    return usHolidays(y)[iso] || (iso.slice(5) === "12-31" ? usHolidays(y + 1)[iso] : undefined);
+  }
+
+  // region: "ES" (por defecto; festivos nacionales + Día de Andalucía + Jueves/Viernes Santo) o "US".
+  function holidayName(iso, region) {
+    if (region === "US") return usHolidayName(iso);
     if (FIXED[iso.slice(5)]) return FIXED[iso.slice(5)];
     var easter = easterSunday(+iso.slice(0, 4));
     if (iso === isoAdd(easter, -3)) return "Jueves Santo";

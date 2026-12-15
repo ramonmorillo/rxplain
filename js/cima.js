@@ -4,6 +4,9 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
+  var I18n = (typeof module === "object" && module.exports) ? require("./i18n.js") : (typeof self !== "undefined" ? self.RxI18n : undefined);
+  function t(s, p) { return I18n ? I18n.t(s, p) : String(s).replace(/\{(\w+)\}/g, function (m, k) { return p && p[k] !== undefined ? p[k] : m; }); }
+
   // Cliente mínimo de CIMA/AEMPS. `fetch` se inyecta (tests). Solo recibe el nombre
   // de un fármaco o un nº de registro: nunca datos del paciente.
   // El formato de docSegmentado NO está verificado: se acepta JSON o HTML/texto.
@@ -54,66 +57,72 @@
     var f = opts.fetch;
     var base = (opts.base || BASE).replace(/\/+$/, "");
 
-    function get(url, what) {
-      if (typeof f !== "function") return Promise.reject(new Error("No hay conexión disponible para consultar CIMA."));
+    function get(url) {
+      if (typeof f !== "function") return Promise.reject(new Error(t("No hay conexión disponible para consultar CIMA.")));
       var p;
       try { p = Promise.resolve(f(url)); } catch (e) { p = Promise.reject(e); }
       return p.then(
         function (res) {
           if (!res || !res.ok) {
-            throw new Error("CIMA respondió con un error (HTTP " + (res && res.status) + ") al " + what + ".");
+            throw new Error(t("CIMA respondió con un error (HTTP {status}) al leer la ficha técnica.", { status: String(res && res.status) }));
           }
           return res;
         },
-        function () { throw new Error("No se pudo conectar con CIMA para " + what + ". Revise la conexión."); }
+        function () { throw new Error(t("No se pudo conectar con CIMA para leer la ficha técnica. Revise la conexión.")); }
       );
     }
 
     function readText(res) {
       return Promise.resolve().then(function () { return res.text(); })
-        .catch(function () { throw new Error("La respuesta de CIMA no se pudo leer."); });
+        .catch(function () { throw new Error(t("La respuesta de CIMA no se pudo leer.")); });
     }
 
     // Una petición de búsqueda: nunca rechaza; devuelve {ok, status, items, error}.
     function pedir(url) {
-      if (typeof f !== "function") return Promise.resolve({ ok: false, status: null, items: [], error: "No hay conexión disponible para consultar CIMA." });
+      if (typeof f !== "function") return Promise.resolve({ ok: false, status: null, items: [], error: t("No hay conexión disponible para consultar CIMA.") });
       var p;
       try { p = Promise.resolve(f(url)); } catch (e) { p = Promise.reject(e); }
       return p.then(function (res) {
         var status = res && res.status != null ? res.status : null;
         if (!res || !res.ok) {
-          return { ok: false, status: status, items: [], error: "CIMA respondió con un error (HTTP " + status + ") al buscar el medicamento." };
+          return { ok: false, status: status, items: [], error: t("CIMA respondió con un error (HTTP {status}) al buscar el medicamento.", { status: String(status) }) };
         }
         return Promise.resolve().then(function () { return res.text(); }).then(function (txt) {
           var data;
           try { data = JSON.parse(txt); } catch (e) {
-            return { ok: false, status: status, items: [], error: "CIMA devolvió una respuesta que no se entiende." };
+            return { ok: false, status: status, items: [], error: t("CIMA devolvió una respuesta que no se entiende.") };
           }
           var items = Array.isArray(data) ? data : (data && (data.resultados || data.items)) || [];
           if (!Array.isArray(items)) items = [];
           return { ok: true, status: status, items: items, error: "" };
         }, function () {
-          return { ok: false, status: status, items: [], error: "La respuesta de CIMA no se pudo leer." };
+          return { ok: false, status: status, items: [], error: t("La respuesta de CIMA no se pudo leer.") };
         });
       }, function () {
-        return { ok: false, status: null, items: [], error: "No se pudo conectar con CIMA para buscar el medicamento. Revise la conexión." };
+        return { ok: false, status: null, items: [], error: t("No se pudo conectar con CIMA para buscar el medicamento. Revise la conexión.") };
       });
     }
 
     function textoDiag(reqs, descartados) {
-      var t = "Diagnóstico: " + reqs.map(function (r) {
-        return r.via + ": " + (r.status != null ? "HTTP " + r.status : "sin respuesta") +
-          (r.ok ? ", " + r.items.length + " elemento(s)" : ", fallo");
-      }).join("; ") + ".";
-      if (descartados) t += " " + descartados + " resultados descartados por formato.";
-      return t;
+      var lista = reqs.map(function (r) {
+        var via = r.via === "nombre comercial" ? t("nombre comercial") : t("principio activo");
+        if (r.status != null) {
+          return r.ok ? t("{via}: HTTP {status}, {n} elemento(s)", { via: via, status: r.status, n: r.items.length })
+            : t("{via}: HTTP {status}, fallo", { via: via, status: r.status });
+        }
+        return r.ok ? t("{via}: sin respuesta, {n} elemento(s)", { via: via, n: r.items.length })
+          : t("{via}: sin respuesta, fallo", { via: via });
+      }).join("; ");
+      var diag = t("Diagnóstico: {lista}.", { lista: lista });
+      if (descartados) diag += " " + t("{n} resultados descartados por formato.", { n: descartados });
+      return diag;
     }
 
     // Busca por nombre comercial y por principio activo en paralelo y fusiona.
     // Devuelve { items, diagnostico, mensajeVacio }; rechaza solo si fallan ambas.
     function buscarDetalle(nombre) {
       var q = str(nombre).trim();
-      if (!q) return Promise.reject(new Error("Escriba un nombre de fármaco para buscar."));
+      if (!q) return Promise.reject(new Error(t("Escriba un nombre de fármaco para buscar.")));
       var enc = encodeURIComponent(q);
       return Promise.all([
         pedir(base + "/medicamentos?nombre=" + enc),
@@ -152,8 +161,7 @@
           items: out,
           diagnostico: textoDiag(rs, dropped),
           descartados: dropped,
-          mensajeVacio: "CIMA no devolvió medicamentos para \u00ab" + q + "\u00bb (se buscó por nombre comercial y por principio activo). " +
-            "Pruebe el nombre completo (p. ej. \u00abadalimumab\u00bb o \u00abHumira\u00bb) o el principio activo."
+          mensajeVacio: t("CIMA no devolvió medicamentos para \u00ab{q}\u00bb (se buscó por nombre comercial y por principio activo). Pruebe el nombre completo (p. ej. \u00abadalimumab\u00bb o \u00abHumira\u00bb) o el principio activo.", { q: q })
         };
       });
     }
@@ -165,21 +173,21 @@
     function apartado(nregistro, seccion) {
       var nreg = str(nregistro);
       var sec = seccion == null ? "4.2" : str(seccion);
-      if (!NREG.test(nreg)) return Promise.reject(new Error("Número de registro no válido."));
-      if (!SECC.test(sec)) return Promise.reject(new Error("Sección no válida."));
+      if (!NREG.test(nreg)) return Promise.reject(new Error(t("Número de registro no válido.")));
+      if (!SECC.test(sec)) return Promise.reject(new Error(t("Sección no válida.")));
       var url = base + "/docSegmentado/contenido/1?nregistro=" + encodeURIComponent(nreg) +
         "&seccion=" + encodeURIComponent(sec);
-      return get(url, "leer la ficha técnica").then(readText).then(function (raw) {
+      return get(url).then(readText).then(function (raw) {
         var parts = [];
-        var t = raw.trim();
+        var tx = raw.trim();
         var parsed;
         var isJson = false;
-        if (t && (t.charAt(0) === "[" || t.charAt(0) === "{")) {
-          try { parsed = JSON.parse(t); isJson = true; } catch (e) { isJson = false; }
+        if (tx && (tx.charAt(0) === "[" || tx.charAt(0) === "{")) {
+          try { parsed = JSON.parse(tx); isJson = true; } catch (e) { isJson = false; }
         }
         if (isJson) collect(parsed, parts, 0); else parts.push(raw);
         var texto = parts.map(htmlToText).filter(Boolean).join("\n\n").trim();
-        if (!texto) throw new Error("CIMA no devolvió texto para el apartado " + sec + " de este medicamento.");
+        if (!texto) throw new Error(t("CIMA no devolvió texto para el apartado {sec} de este medicamento.", { sec: sec }));
         return { texto: texto, url: fichaUrl(nreg) };
       });
     }

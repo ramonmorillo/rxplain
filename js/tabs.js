@@ -11,6 +11,8 @@
     guia: "Guía de uso · RxPlain",
     legal: "Aviso legal y privacidad · RxPlain"
   };
+  var actual = DEFAULT;
+  var t = function (s) { return window.RxI18n ? window.RxI18n.t(s) : s; };
 
   function show(name) {
     if (NAMES.indexOf(name) === -1) return;
@@ -24,7 +26,8 @@
       }
       if (panel) panel.hidden = !active;
     });
-    document.title = TITLES[name];
+    actual = name;
+    document.title = t(TITLES[name]);
     document.dispatchEvent(new CustomEvent("rx:tab", { detail: { name: name } }));
   }
 
@@ -69,7 +72,10 @@
     show(NAMES.indexOf(h) !== -1 ? h : DEFAULT);
   }
 
-  window.RxTabs = { show: show, NAMES: NAMES.slice(), DEFAULT: DEFAULT };
+  // Al cambiar de idioma el título se recalcula con la pestaña actual.
+  function refreshTitle() { document.title = t(TITLES[actual]); }
+
+  window.RxTabs = { show: show, refreshTitle: refreshTitle, NAMES: NAMES.slice(), DEFAULT: DEFAULT };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

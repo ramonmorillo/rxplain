@@ -1,5 +1,9 @@
+  var t = function (s, p) { return window.RxI18n.t(s, p); };
   const meds = [];
   const $ = (id)=>document.getElementById(id);
+  let generated = false;      // ¿hay una infografía generada en #output? (para regenerarla al cambiar de idioma)
+  let cimaView = null;        // cómo repintar #cima_results (cambio de idioma en caliente)
+  let imgView = null;         // ídem #cimaImgBody
 
   function escapeHtml(str){
     return (str||"").replace(/[&<>"']/g, (c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -10,25 +14,27 @@
   }
 
   function renderMedList(){
-    $("count").textContent = meds.length.toString();
+    const counterRow = $("count").closest(".counterRow");
+    counterRow.setAttribute("translate", "no");
+    counterRow.innerHTML = `<span class="badge">${t("💊 <span id=\"count\">{n}</span> medicamentos añadidos", {n: meds.length.toString()})}</span><span class="tiny">${t("Añada tantos como necesite para representar el tratamiento real.")}</span>`;
     if (!meds.length){
-      $("medList").innerHTML = `<div class="emptyList">Todavía no hay medicamentos añadidos. Complete los campos del tratamiento y pulse “Añadir medicamento”.</div>`;
+      $("medList").innerHTML = `<div class="emptyList">${t("Todavía no hay medicamentos añadidos. Complete los campos del tratamiento y pulse “Añadir medicamento”.")}</div>`;
       return;
     }
     $("medList").innerHTML = meds.map((m,i)=>{
-      const src = m.cima?.nregistro ? `<div class="medListMeta"><b>Fuente:</b> CIMA/AEMPS · nregistro ${escapeHtml(m.cima.nregistro)}</div>` : "";
-      const notes = (m.warn||[]).length ? `<div class="medListMeta"><b>Alertas:</b> ${escapeHtml((m.warn||[]).slice(0,2).join(" · "))}</div>` : "";
+      const src = m.cima?.nregistro ? `<div class="medListMeta">${t("<b>Fuente:</b> CIMA/AEMPS · nregistro {n}", {n: escapeHtml(m.cima.nregistro)})}</div>` : "";
+      const notes = (m.warn||[]).length ? `<div class="medListMeta">${t("<b>Alertas:</b> {v}", {v: escapeHtml((m.warn||[]).slice(0,2).join(" · "))})}</div>` : "";
       return `
         <article class="medListCard">
           <div class="medListCardHeader">
             <div>
               <h3 class="medListTitle">${escapeHtml(m.name)}</h3>
-              <div class="medListMeta"><b>Cómo se toma:</b> ${escapeHtml(m.dose || "Pendiente de completar")}</div>
-              ${m.indication ? `<div class="medListMeta"><b>Para qué:</b> ${escapeHtml(m.indication)}</div>` : ""}
+              <div class="medListMeta">${t("<b>Cómo se toma:</b> {v}", {v: escapeHtml(m.dose || t("Pendiente de completar"))})}</div>
+              ${m.indication ? `<div class="medListMeta">${t("<b>Para qué:</b> {v}", {v: escapeHtml(m.indication)})}</div>` : ""}
               ${notes}${src}
               <div class="medListActions">
-                <button class="miniBtn" type="button" data-action="edit" data-index="${i}">Editar</button>
-                <button class="miniBtn danger" type="button" data-action="delete" data-index="${i}">Eliminar</button>
+                <button class="miniBtn" type="button" data-action="edit" data-index="${i}">${t("Editar")}</button>
+                <button class="miniBtn danger" type="button" data-action="delete" data-index="${i}">${t("Eliminar")}</button>
               </div>
             </div>
             <span class="medListIndex">${i+1}</span>
@@ -74,6 +80,7 @@
     if (!meds.length){
       $("outputWrap").style.display = "none";
       $("print").disabled = true;
+      generated = false;
     }
   }
 
@@ -95,16 +102,19 @@
     const hasWarn = meds.some(m=>m.warn?.length);
     const hasNormal = meds.some(m=>m.ae?.length);
     const anyCima = meds.some(m=>m.cima?.nregistro);
+    const LIT = { baja: t("Alfabetización: baja"), media: t("Alfabetización: media"), alta: t("Alfabetización: alta") };
+    const AGE = { joven: t("Edad: joven"), adulto: t("Edad: adulto"), mayor: t("Edad: mayor") };
+    const CTX = { general: t("Contexto: general"), laboral: t("Contexto: laboral"), cuidador: t("Contexto: cuidador"), jubilado: t("Contexto: jubilado") };
     const tags = [
-      course==="cronico" ? {t:"Proceso crónico", cls:"ok"} : {t:"Proceso agudo", cls:"ok"},
-      {t:`${meds.length} medicamento${meds.length===1 ? "" : "s"}`, cls:""},
-      {t:`Alfabetización: ${lit}`, cls:""},
-      {t:`Edad: ${age}`, cls:""},
-      {t:`Contexto: ${ctx}`, cls:""}
+      course==="cronico" ? {t:t("Proceso crónico"), cls:"ok"} : {t:t("Proceso agudo"), cls:"ok"},
+      {t: meds.length===1 ? t("{n} medicamento", {n: meds.length}) : t("{n} medicamentos", {n: meds.length}), cls:""},
+      {t: LIT[lit] || t("Alfabetización: {v}", {v: lit}), cls:""},
+      {t: AGE[age] || t("Edad: {v}", {v: age}), cls:""},
+      {t: CTX[ctx] || t("Contexto: {v}", {v: ctx}), cls:""}
     ];
-    if (hasWarn) tags.push({t:"Señales de alarma", cls:"danger"});
-    if (hasNormal) tags.push({t:"Efectos esperables", cls:"warn"});
-    if (anyCima) tags.push({t:"CIMA/AEMPS", cls:""});
+    if (hasWarn) tags.push({t:t("Señales de alarma"), cls:"danger"});
+    if (hasNormal) tags.push({t:t("Efectos esperables"), cls:"warn"});
+    if (anyCima) tags.push({t:t("CIMA/AEMPS"), cls:""});
     return tags;
   }
 
@@ -121,9 +131,9 @@
       const m=x.m;
       const w=(m.warn||[])[0];
       const b=(m.benefit||"");
-      if (w) return `Prioridad: <b>${escapeHtml(m.name)}</b> — vigilar: ${escapeHtml(w)}`;
-      if (b) return `Clave: <b>${escapeHtml(m.name)}</b> — ${escapeHtml(b)}`;
-      return `Clave: <b>${escapeHtml(m.name)}</b>`;
+      if (w) return t("Prioridad: <b>{name}</b> — vigilar: {w}", {name: escapeHtml(m.name), w: escapeHtml(w)});
+      if (b) return t("Clave: <b>{name}</b> — {b}", {name: escapeHtml(m.name), b: escapeHtml(b)});
+      return t("Clave: <b>{name}</b>", {name: escapeHtml(m.name)});
     });
   }
 
@@ -143,10 +153,10 @@
     const date = $("date").value.trim();
 
     const headerLines = [];
-    if (indication) headerLines.push(`<b>Indicación principal:</b> ${escapeHtml(indication)}`);
-    if (goals.length) headerLines.push(`<b>Objetivos en salud:</b> ${goals.map(g=>escapeHtml(g)).join(" · ")}`);
-    if (eduGoal) headerLines.push(`<b>Objetivo educativo:</b> ${escapeHtml(eduGoal)}`);
-    if (!headerLines.length) headerLines.push("Información adaptada para facilitar el uso correcto del tratamiento.");
+    if (indication) headerLines.push(t("<b>Indicación principal:</b> {v}", {v: escapeHtml(indication)}));
+    if (goals.length) headerLines.push(t("<b>Objetivos en salud:</b> {v}", {v: goals.map(g=>escapeHtml(g)).join(" · ")}));
+    if (eduGoal) headerLines.push(t("<b>Objetivo educativo:</b> {v}", {v: escapeHtml(eduGoal)}));
+    if (!headerLines.length) headerLines.push(t("Información adaptada para facilitar el uso correcto del tratamiento."));
 
     const tags = computeTags();
     const topMsgs = pickTopMessages();
@@ -154,7 +164,7 @@
     const medCards = meds.map((m)=>{
       const notes = (m.notes||[]).slice(0,4);
       const cimaLine = m.cima?.nregistro
-        ? `<li><b>Fuente:</b> <a href="${escapeHtml(m.cima.url)}" target="_blank" rel="noopener">CIMA/AEMPS</a> · nregistro ${escapeHtml(m.cima.nregistro)}</li>`
+        ? `<li>${t("<b>Fuente:</b> <a href=\"{url}\" target=\"_blank\" rel=\"noopener\">CIMA/AEMPS</a> · nregistro {n}", {url: escapeHtml(m.cima.url), n: escapeHtml(m.cima.nregistro)})}</li>`
         : "";
       return `
         <article class="patientMedCard">
@@ -162,60 +172,60 @@
             <span class="iconBadge">💊</span>
             <div>
               <h4>${escapeHtml(m.name)}</h4>
-              <p>${m.benefit ? escapeHtml(m.benefit) : "Información revisada por el farmacéutico para este paciente."}</p>
+              <p>${m.benefit ? escapeHtml(m.benefit) : t("Información revisada por el farmacéutico para este paciente.")}</p>
             </div>
           </header>
           <div class="patientMedBody">
-            <section class="infoTile"><h5><span class="iconBadge">🎯</span>Para qué sirve</h5><ul>${m.indication ? `<li>${escapeHtml(m.indication)}</li>` : "<li>Según la indicación explicada por tu equipo sanitario.</li>"}${cimaLine}</ul></section>
-            <section class="infoTile"><h5><span class="iconBadge">🕒</span>Cómo tomarlo</h5><ul>${m.dose ? `<li>${escapeHtml(m.dose)}</li>` : "<li>Según la pauta indicada por tu equipo sanitario.</li>"}${course==="cronico" ? "<li>La regularidad es más importante que hacerlo perfecto.</li>" : "<li>Completa la duración indicada aunque mejores.</li>"}</ul></section>
-            <section class="infoTile normal"><h5><span class="iconBadge">🙂</span>Qué puede ser normal notar</h5><ul>${bullets(m.ae, "Si notas molestias leves al inicio, suele ser transitorio.")}</ul></section>
-            <section class="infoTile warning"><h5><span class="iconBadge">🚨</span>Cuándo debe avisar</h5><ul>${bullets(m.warn, "Si aparece un síntoma intenso, persistente o preocupante, consulta.")}</ul></section>
-            ${notes.length ? `<section class="infoTile precautions"><h5><span class="iconBadge">🛡️</span>Precauciones relevantes</h5><ul>${notes.map(n=>`<li>${escapeHtml(n)}</li>`).join("")}</ul></section>` : ""}
+            <section class="infoTile"><h5><span class="iconBadge">🎯</span>${t("Para qué sirve")}</h5><ul>${m.indication ? `<li>${escapeHtml(m.indication)}</li>` : `<li>${t("Según la indicación explicada por tu equipo sanitario.")}</li>`}${cimaLine}</ul></section>
+            <section class="infoTile"><h5><span class="iconBadge">🕒</span>${t("Cómo tomarlo")}</h5><ul>${m.dose ? `<li>${escapeHtml(m.dose)}</li>` : `<li>${t("Según la pauta indicada por tu equipo sanitario.")}</li>`}${course==="cronico" ? `<li>${t("La regularidad es más importante que hacerlo perfecto.")}</li>` : `<li>${t("Completa la duración indicada aunque mejores.")}</li>`}</ul></section>
+            <section class="infoTile normal"><h5><span class="iconBadge">🙂</span>${t("Qué puede ser normal notar")}</h5><ul>${bullets(m.ae, t("Si notas molestias leves al inicio, suele ser transitorio."))}</ul></section>
+            <section class="infoTile warning"><h5><span class="iconBadge">🚨</span>${t("Cuándo debe avisar")}</h5><ul>${bullets(m.warn, t("Si aparece un síntoma intenso, persistente o preocupante, consulta."))}</ul></section>
+            ${notes.length ? `<section class="infoTile precautions"><h5><span class="iconBadge">🛡️</span>${t("Precauciones relevantes")}</h5><ul>${notes.map(n=>`<li>${escapeHtml(n)}</li>`).join("")}</ul></section>` : ""}
           </div>
         </article>`;
     }).join("");
 
     const contactBlock = (pharmName || center || contact || date) ? `
       <div class="contactBlock">
-        <b>Tu referencia de contacto</b>
-        ${pharmName ? `<div><b>Farmacéutico/a:</b> ${escapeHtml(pharmName)}</div>` : ""}
-        ${center ? `<div><b>Centro/Servicio:</b> ${escapeHtml(center)}</div>` : ""}
-        ${contact ? `<div><b>Contacto:</b> ${escapeHtml(contact)}</div>` : ""}
-        ${date ? `<div><b>Fecha:</b> ${escapeHtml(date)}</div>` : ""}
+        <b>${t("Tu referencia de contacto")}</b>
+        ${pharmName ? `<div>${t("<b>Farmacéutico/a:</b> {v}", {v: escapeHtml(pharmName)})}</div>` : ""}
+        ${center ? `<div>${t("<b>Centro/Servicio:</b> {v}", {v: escapeHtml(center)})}</div>` : ""}
+        ${contact ? `<div>${t("<b>Contacto:</b> {v}", {v: escapeHtml(contact)})}</div>` : ""}
+        ${date ? `<div>${t("<b>Fecha:</b> {v}", {v: escapeHtml(date)})}</div>` : ""}
       </div>` : "";
 
     const sourcesBlock = `
       <div class="sourcesBlock">
-        <h4>Fuentes y recursos fiables</h4>
+        <h4>${t("Fuentes y recursos fiables")}</h4>
         <ul>
-          <li><a href="https://www.ema.europa.eu/" target="_blank" rel="noopener">Agencia Europea del Medicamento (EMA)</a></li>
-          <li><a href="https://www.aemps.gob.es/" target="_blank" rel="noopener">Agencia Española de Medicamentos y Productos Sanitarios (AEMPS)</a></li>
-          <li><a href="https://cima.aemps.es/" target="_blank" rel="noopener">CIMA – Centro de Información online de Medicamentos (AEMPS)</a></li>
-          <li><a href="https://www.sefh.es/" target="_blank" rel="noopener">Sociedad Española de Farmacia Hospitalaria (SEFH)</a></li>
-          <li><a href="https://www.sefh.es/escuela-de-pacientes.php" target="_blank" rel="noopener">Escuela de Pacientes de la SEFH</a></li>
+          <li><a href="https://www.ema.europa.eu/" target="_blank" rel="noopener">${t("Agencia Europea del Medicamento (EMA)")}</a></li>
+          <li><a href="https://www.aemps.gob.es/" target="_blank" rel="noopener">${t("Agencia Española de Medicamentos y Productos Sanitarios (AEMPS)")}</a></li>
+          <li><a href="https://cima.aemps.es/" target="_blank" rel="noopener">${t("CIMA – Centro de Información online de Medicamentos (AEMPS)")}</a></li>
+          <li><a href="https://www.sefh.es/" target="_blank" rel="noopener">${t("Sociedad Española de Farmacia Hospitalaria (SEFH)")}</a></li>
+          <li><a href="https://www.sefh.es/escuela-de-pacientes.php" target="_blank" rel="noopener">${t("Escuela de Pacientes de la SEFH")}</a></li>
         </ul>
       </div>`;
 
     return `
       <div class="patientLead">
         <div>
-          <h3>Tu tratamiento, explicado de forma clara</h3>
+          <h3>${t("Tu tratamiento, explicado de forma clara")}</h3>
           <p class="sub">${headerLines.join("<br>")}</p>
         </div>
-        <div class="printOnly"><b>RxPlain</b><br>Infografía revisable para paciente</div>
+        <div class="printOnly"><b>RxPlain</b><br>${t("Infografía revisable para paciente")}</div>
       </div>
       <div class="tags">${tags.slice(0,8).map(x=>`<span class="tag ${x.cls||""}">${escapeHtml(x.t)}</span>`).join("")}</div>
-      <div class="priorityBox"><h4>Mensajes prioritarios (máx. 3)</h4><ul>${topMsgs.length ? topMsgs.map(x=>`<li>${x}</li>`).join("") : "<li>Integra el tratamiento en una rutina estable y pregunta si algo no queda claro.</li>"}</ul></div>
+      <div class="priorityBox"><h4>${t("Mensajes prioritarios (máx. 3)")}</h4><ul>${topMsgs.length ? topMsgs.map(x=>`<li>${x}</li>`).join("") : `<li>${t("Integra el tratamiento en una rutina estable y pregunta si algo no queda claro.")}</li>`}</ul></div>
       <div class="medCards">${medCards}</div>
       ${contactBlock}
       ${sourcesBlock}
-      <div class="authorBox"><b>RxPlain ha sido creada por Ramón Morillo en febrero de 2026</b> como herramienta de apoyo para la traducción farmacoterapéutica y la educación sanitaria en el ámbito de la Farmacia Hospitalaria.<br><small>Su finalidad es facilitar una comunicación más clara, personalizada y útil con los pacientes. No sustituye el juicio clínico del farmacéutico ni la ficha técnica o prospecto. Uso orientado a farmacéuticos de hospital en España.</small></div>
-      <p class="foot">RxPlain · Creada por Ramón Morillo · Febrero 2026 · Farmacia Hospitalaria · España · Material informativo adaptado al perfil indicado. No sustituye la consulta con profesionales sanitarios.</p>`;
+      <div class="authorBox">${t("<b>RxPlain ha sido creada por {autor} en febrero de 2026</b> como herramienta de apoyo para la traducción farmacoterapéutica y la educación sanitaria en el ámbito de la Farmacia Hospitalaria.<br><small>Su finalidad es facilitar una comunicación más clara, personalizada y útil con los pacientes. No sustituye el juicio clínico del farmacéutico ni la ficha técnica o prospecto. Uso orientado a farmacéuticos de hospital en España.</small>", {autor: window.RxI18n.pick("Ramón Morillo", "<span lang=\"es\">Ramón Morillo</span>")})}</div>
+      <p class="foot">${t("RxPlain · Creada por {autor} · Febrero 2026 · Farmacia Hospitalaria · España · Material informativo adaptado al perfil indicado. No sustituye la consulta con profesionales sanitarios.", {autor: window.RxI18n.pick("Ramón Morillo", "<span lang=\"es\">Ramón Morillo</span>")})}</p>`;
   }
 
   function addCurrentMedication(){
     const name = $("m_name").value.trim();
-    if (!name) { alert("Falta el nombre del medicamento."); return; }
+    if (!name) { alert(t("Falta el nombre del medicamento.")); return; }
     const cima = window.__lastCima ? { ...window.__lastCima } : null;
     addMedication({
       name,
@@ -228,22 +238,22 @@
       cima: cima ? { nregistro: cima.nregistro, url: cima.url_cima } : null
     });
     window.__lastCima = null;
-    $("cima_results").innerHTML = `<div class="tiny">Puede buscar otro medicamento en CIMA/AEMPS.</div>`;
+    setCima(()=>{ $("cima_results").innerHTML = `<div class="tiny">${t("Puede buscar otro medicamento en CIMA/AEMPS.")}</div>`; });
     hideCimaImgPanel();
     resetMedInputs();
   }
 
   function loadExampleData(){
     meds.length=0;
-    addMedication({name:"Atorvastatina",indication:"Reducir colesterol LDL y bajar el riesgo cardiovascular",dose:"1 vez al día, preferentemente por la noche, con o sin comida",benefit:"Ayuda a prevenir infarto e ictus a largo plazo",ae:["Molestias digestivas leves al inicio","Dolor muscular leve: coméntalo si aparece"],warn:["Dolor muscular intenso o debilidad marcada","Ictericia u orina muy oscura"],notes:["Evitar pomelo en grandes cantidades","Avisar si se añaden antibióticos nuevos"],cima:null});
-    addMedication({name:"Enalapril/Hidroclorotiazida",indication:"Controlar la presión arterial",dose:"1 vez al día por la mañana",benefit:"Reduce el riesgo de complicaciones por hipertensión",ae:["Mareo al inicio: levántate despacio","Aumento de la diuresis"],warn:["Hinchazón de cara/labios o dificultad para respirar","Desmayo o mareo intenso persistente"],notes:["Hidratación adecuada","Control analítico según indicación médica"],cima:null});
-    addMedication({name:"Metformina",indication:"Mejorar control de glucosa en diabetes tipo 2",dose:"Con comidas (desayuno y/o cena), según pauta",benefit:"Ayuda a controlar el azúcar y protege a largo plazo",ae:["Náuseas o diarrea al inicio: suele mejorar"],warn:["Vómitos persistentes o gran debilidad","Síntomas intensos tras deshidratación"],notes:["Tomarla con comida reduce molestias","En pruebas con contraste, avisa al equipo sanitario"],cima:null});
+    addMedication({name:t("Atorvastatina"),indication:t("Reducir colesterol LDL y bajar el riesgo cardiovascular"),dose:t("1 vez al día, preferentemente por la noche, con o sin comida"),benefit:t("Ayuda a prevenir infarto e ictus a largo plazo"),ae:[t("Molestias digestivas leves al inicio"),t("Dolor muscular leve: coméntalo si aparece")],warn:[t("Dolor muscular intenso o debilidad marcada"),t("Ictericia u orina muy oscura")],notes:[t("Evitar pomelo en grandes cantidades"),t("Avisar si se añaden antibióticos nuevos")],cima:null});
+    addMedication({name:t("Enalapril/Hidroclorotiazida"),indication:t("Controlar la presión arterial"),dose:t("1 vez al día por la mañana"),benefit:t("Reduce el riesgo de complicaciones por hipertensión"),ae:[t("Mareo al inicio: levántate despacio"),t("Aumento de la diuresis")],warn:[t("Hinchazón de cara/labios o dificultad para respirar"),t("Desmayo o mareo intenso persistente")],notes:[t("Hidratación adecuada"),t("Control analítico según indicación médica")],cima:null});
+    addMedication({name:t("Metformina"),indication:t("Mejorar control de glucosa en diabetes tipo 2"),dose:t("Con comidas (desayuno y/o cena), según pauta"),benefit:t("Ayuda a controlar el azúcar y protege a largo plazo"),ae:[t("Náuseas o diarrea al inicio: suele mejorar")],warn:[t("Vómitos persistentes o gran debilidad"),t("Síntomas intensos tras deshidratación")],notes:[t("Tomarla con comida reduce molestias"),t("En pruebas con contraste, avisa al equipo sanitario")],cima:null});
     $("age").value="adulto"; $("course").value="cronico"; $("lit").value="media"; $("ctx").value="general";
-    $("indication").value="Riesgo cardiovascular elevado";
-    $("goals").value="- Controlar presión arterial y LDL\n- Reducir riesgo de eventos cardiovasculares\n- Facilitar adherencia y minimizar efectos adversos";
-    $("edu_goal").value="Integrar el tratamiento en 2 momentos del día y reconocer señales de alarma reales sin alarmismo.";
+    $("indication").value=t("Riesgo cardiovascular elevado");
+    $("goals").value=[t("Controlar presión arterial y LDL"),t("Reducir riesgo de eventos cardiovasculares"),t("Facilitar adherencia y minimizar efectos adversos")].map(g=>"- "+g).join("\n");
+    $("edu_goal").value=t("Integrar el tratamiento en 2 momentos del día y reconocer señales de alarma reales sin alarmismo.");
     renderMedList();
-    $("cima_results").innerHTML = `<div class="tiny">Si quiere, pruebe a buscar en CIMA/AEMPS: escriba “atorv” o “metfor”.</div>`;
+    setCima(()=>{ $("cima_results").innerHTML = `<div class="tiny">${t("Si quiere, pruebe a buscar en CIMA/AEMPS: escriba “atorv” o “metfor”.")}</div>`; });
     document.getElementById("patientProfile").scrollIntoView({behavior:"smooth", block:"start"});
   }
 
@@ -253,8 +263,9 @@
   $("loadExampleHero").addEventListener("click", ()=>{ if (window.RxTabs) window.RxTabs.show("infografia"); loadExampleData(); });
 
   $("generate").addEventListener("click", ()=>{
-    if (meds.length===0){ alert("Añade al menos 1 medicamento."); return; }
+    if (meds.length===0){ alert(t("Añade al menos 1 medicamento.")); return; }
     $("output").innerHTML = buildOutput();
+    generated = true;
     $("outputWrap").style.display = "block";
     $("print").disabled = false;
     $("outputWrap").scrollIntoView({behavior:"smooth", block:"start"});
@@ -269,11 +280,12 @@
     meds.length = 0;
     renderMedList();
     $("output").innerHTML = "";
+    generated = false;
     $("outputWrap").style.display="none";
     $("print").disabled = true;
     resetMedInputs();
     $("cima_query").value = "";
-    $("cima_results").innerHTML = `<div class="tiny">Escriba un nombre para buscar en CIMA/AEMPS (opcional).</div>`;
+    setCima(()=>{ $("cima_results").innerHTML = `<div class="tiny">${t("Escriba un nombre para buscar en CIMA/AEMPS (opcional).")}</div>`; });
     ["indication","goals","edu_goal","pharm_name","center","contact","date"].forEach(id=>$(id).value="");
     window.__lastCima = null;
     hideCimaImgPanel();
@@ -288,14 +300,14 @@
   async function cimaSearchByName(q){
     const url = `${CIMA_API_BASE}/medicamentos?nombre=${encodeURIComponent(q)}`;
     const res = await fetch(url);
-    if (!res.ok) throw new Error("No se pudo consultar CIMA");
+    if (!res.ok) throw new Error(t("No se pudo consultar CIMA"));
     return res.json();
   }
 
   async function cimaGetByNregistro(nregistro){
     const url = `${CIMA_API_BASE}/medicamento?nregistro=${encodeURIComponent(nregistro)}`;
     const res = await fetch(url);
-    if (!res.ok) throw new Error("No se pudo obtener detalle del medicamento");
+    if (!res.ok) throw new Error(t("No se pudo obtener detalle del medicamento"));
     return res.json();
   }
 
@@ -306,23 +318,25 @@
     return { formaFarmac, materialAs };
   }
 
+  function setCima(fn){ cimaView = fn; fn(); }
+  function setImg(fn){ imgView = fn; fn(); }
   function showCimaImgPanel(){ $("cimaImgPanel").style.display = "block"; }
-  function hideCimaImgPanel(){ $("cimaImgPanel").style.display = "none"; $("cimaImgBody").innerHTML = ""; }
+  function hideCimaImgPanel(){ imgView = null; $("cimaImgPanel").style.display = "none"; $("cimaImgBody").innerHTML = ""; }
 
   function renderCimaFotos(fotos, nombre){
     const body = $("cimaImgBody");
     const { formaFarmac, materialAs } = clasificarFotosCima(fotos);
     if (!formaFarmac.length && !materialAs.length){
-      body.innerHTML = `<div class="cimaImgPanel__msg">CIMA no dispone de imágenes para este medicamento/presentación.</div>`;
+      body.innerHTML = `<div class="cimaImgPanel__msg">${t("CIMA no dispone de imágenes para este medicamento/presentación.")}</div>`;
       showCimaImgPanel();
       return;
     }
     let html = "";
     if (formaFarmac.length){
-      html += `<div class="cimaImgPanel__group"><h3>Forma farmacéutica</h3><div class="cimaImgPanel__grid">${formaFarmac.map(f => `<div class="cimaImgPanel__card" data-full="${escapeHtml(f.url || "")}"><img src="${escapeHtml(f.url || "")}" alt="Forma farmacéutica – ${escapeHtml(nombre)}" loading="lazy" /></div>`).join("")}</div></div>`;
+      html += `<div class="cimaImgPanel__group"><h3>${t("Forma farmacéutica")}</h3><div class="cimaImgPanel__grid">${formaFarmac.map(f => `<div class="cimaImgPanel__card" data-full="${escapeHtml(f.url || "")}"><img src="${escapeHtml(f.url || "")}" alt="${t("Forma farmacéutica – {v}", {v: escapeHtml(nombre)})}" loading="lazy" /></div>`).join("")}</div></div>`;
     }
     if (materialAs.length){
-      html += `<div class="cimaImgPanel__group"><h3>Material de acondicionamiento</h3><div class="cimaImgPanel__grid">${materialAs.map(f => `<div class="cimaImgPanel__card" data-full="${escapeHtml(f.url || "")}"><img src="${escapeHtml(f.url || "")}" alt="Acondicionamiento – ${escapeHtml(nombre)}" loading="lazy" /></div>`).join("")}</div></div>`;
+      html += `<div class="cimaImgPanel__group"><h3>${t("Material de acondicionamiento")}</h3><div class="cimaImgPanel__grid">${materialAs.map(f => `<div class="cimaImgPanel__card" data-full="${escapeHtml(f.url || "")}"><img src="${escapeHtml(f.url || "")}" alt="${t("Acondicionamiento – {v}", {v: escapeHtml(nombre)})}" loading="lazy" /></div>`).join("")}</div></div>`;
     }
     body.innerHTML = html;
     showCimaImgPanel();
@@ -356,34 +370,38 @@
   function renderCimaResults(items){
     const box = $("cima_results");
     if (!items || !items.length){
-      box.innerHTML = `<div class="tiny">Sin resultados.</div>`;
+      setCima(()=>{ box.innerHTML = `<div class="tiny">${t("Sin resultados.")}</div>`; });
       hideCimaImgPanel();
       return;
     }
-    box.innerHTML = items.slice(0, 8).map((m)=>`
+    setCima(()=>{ box.innerHTML = items.slice(0, 8).map((m)=>`
       <div class="resultItem" data-nregistro="${escapeHtml(m.nregistro||"")}">
-        <div class="resultTitle">${escapeHtml(m.nombre || "Medicamento")}</div>
-        <div class="resultMeta">nregistro: ${escapeHtml(m.nregistro || "—")}${m.pactivos ? ` · PA: ${escapeHtml(m.pactivos)}` : ""}</div>
+        <div class="resultTitle">${m.nombre ? `<span lang="es">${escapeHtml(m.nombre)}</span>` : t("Medicamento")}</div>
+        <div class="resultMeta">${t("nregistro: {n}", {n: escapeHtml(m.nregistro || "—")})}${m.pactivos ? ` · ${t("PA: {v}", {v: `<span lang="es">${escapeHtml(m.pactivos)}</span>`})}` : ""}</div>
       </div>`).join("");
+    [...box.querySelectorAll(".resultItem")].forEach(bindResult); });
     hideCimaImgPanel();
-    [...box.querySelectorAll(".resultItem")].forEach(el=>{
-      el.addEventListener("click", async ()=>{
-        const nregistro = el.getAttribute("data-nregistro");
-        if (!nregistro) return;
-        $("cimaImgBody").innerHTML = `<div class="cimaImgPanel__loading">Cargando imágenes desde CIMA/AEMPS…</div>`;
+  }
+
+  function bindResult(el){
+    const box = $("cima_results");
+    el.addEventListener("click", async ()=>{
+      const nregistro = el.getAttribute("data-nregistro");
+      if (!nregistro) return;
+      setImg(()=>{ $("cimaImgBody").innerHTML = `<div class="cimaImgPanel__loading">${t("Cargando imágenes desde CIMA/AEMPS…")}</div>`; });
+      showCimaImgPanel();
+      try{
+        const detail = await cimaGetByNregistro(nregistro);
+        $("m_name").value = detail.nombre || "";
+        window.__lastCima = { nregistro, nombre: detail.nombre || "", url_cima: `https://cima.aemps.es/cima/publico/home.html#medicamento?${encodeURIComponent(nregistro)}`, fotos: detail.fotos || [] };
+        setCima(()=>{ box.innerHTML = `<div class="tiny">${t("Seleccionado: <b>{name}</b> (nregistro {n}). Complete los campos y pulse “Añadir medicamento”.", {name: `<span lang="es">${escapeHtml(detail.nombre || "")}</span>`, n: escapeHtml(nregistro)})}</div>`; });
+        setImg(()=>renderCimaFotos(detail.fotos || [], detail.nombre || ""));
+      }catch(e){
+        const reason = e.message;
+        setImg(()=>{ $("cimaImgBody").innerHTML = `<div class="cimaImgPanel__msg">${t("No se pudieron cargar las imágenes. {v}", {v: escapeHtml(reason)})}</div>`; });
         showCimaImgPanel();
-        try{
-          const detail = await cimaGetByNregistro(nregistro);
-          $("m_name").value = detail.nombre || "";
-          window.__lastCima = { nregistro, nombre: detail.nombre || "", url_cima: `https://cima.aemps.es/cima/publico/home.html#medicamento?${encodeURIComponent(nregistro)}`, fotos: detail.fotos || [] };
-          box.innerHTML = `<div class="tiny">Seleccionado: <b>${escapeHtml(detail.nombre || "")}</b> (nregistro ${escapeHtml(nregistro)}). Complete los campos y pulse “Añadir medicamento”.</div>`;
-          renderCimaFotos(detail.fotos || [], detail.nombre || "");
-        }catch(e){
-          $("cimaImgBody").innerHTML = `<div class="cimaImgPanel__msg">No se pudieron cargar las imágenes. ${escapeHtml(e.message)}</div>`;
-          showCimaImgPanel();
-          alert("Error al cargar detalle desde CIMA. " + e.message);
-        }
-      });
+        alert(t("Error al cargar detalle desde CIMA. {v}", {v: reason}));
+      }
     });
   }
 
@@ -391,21 +409,31 @@
     const q = $("cima_query").value.trim();
     const box = $("cima_results");
     if (q.length < 3){
-      box.innerHTML = `<div class="tiny">Escriba al menos 3 letras para buscar.</div>`;
+      setCima(()=>{ box.innerHTML = `<div class="tiny">${t("Escriba al menos 3 letras para buscar.")}</div>`; });
       hideCimaImgPanel();
       return;
     }
-    box.innerHTML = `<div class="tiny">Buscando en CIMA/AEMPS…</div>`;
+    setCima(()=>{ box.innerHTML = `<div class="tiny">${t("Buscando en CIMA/AEMPS…")}</div>`; });
     try{
       const data = await cimaSearchByName(q);
       const items = Array.isArray(data) ? data : (data?.resultados || data?.items || []);
       renderCimaResults(items);
     }catch(e){
-      box.innerHTML = `<div class="tiny">No se pudo consultar CIMA/AEMPS. Si persiste, revise la conexión o pruebe más tarde.</div>`;
+      setCima(()=>{ box.innerHTML = `<div class="tiny">${t("No se pudo consultar CIMA/AEMPS. Si persiste, revise la conexión o pruebe más tarde.")}</div>`; });
       hideCimaImgPanel();
     }
   }, 350);
 
   $("cima_query").addEventListener("input", onCimaInput);
-  $("cima_results").innerHTML = `<div class="tiny">Escriba un nombre para buscar en CIMA/AEMPS (opcional).</div>`;
+  setCima(()=>{ $("cima_results").innerHTML = `<div class="tiny">${t("Escriba un nombre para buscar en CIMA/AEMPS (opcional).")}</div>`; });
   renderMedList();
+
+  // Cambio de idioma en caliente: #output, #medList, #cima_results y #cimaImgBody son translate="no", así que se repintan aquí.
+  window.RxI18n.onChange(()=>{
+    $("output").setAttribute("aria-label", t("Infografía RxPlain"));
+    renderMedList();
+    if (generated && meds.length) $("output").innerHTML = buildOutput();
+    if (cimaView) cimaView();
+    if (imgView) imgView();
+  });
+  $("output").setAttribute("aria-label", t("Infografía RxPlain"));

@@ -6,7 +6,19 @@ No requiere servidor ni instalación: es HTML, CSS y JavaScript sin dependencias
 
 ## Versión y autoría
 
-**RxPlain 2.0** (noviembre de 2026) · creada en febrero de 2026 por **Ramón Morillo** (Farmacia Hospitalaria). © 2026 Ramón Morillo. Todos los derechos reservados; uso gratuito para fines profesionales y docentes (ver el **Aviso legal** dentro de la herramienta: pie de página → «Aviso legal y propiedad»). El texto legal es orientativo; conviene revisarlo con el servicio jurídico o el delegado de protección de datos antes de un uso institucional.
+**RxPlain 2.1** (diciembre de 2026) · creada en febrero de 2026 por **Ramón Morillo** (Farmacia Hospitalaria). © 2026 Ramón Morillo. Todos los derechos reservados; uso gratuito para fines profesionales y docentes (ver el **Aviso legal** dentro de la herramienta: pie de página → «Aviso legal y propiedad»). El texto legal es orientativo; conviene revisarlo con el servicio jurídico o el delegado de protección de datos antes de un uso institucional.
+
+## Idioma: español e inglés (v2.1)
+
+Botón **English / Español** en la barra superior: traduce **toda** la herramienta —interfaz, guía, aviso legal y los documentos que se imprimen (infografía y hoja del paciente)— para colaboradores de EE. UU. El español es el idioma por defecto y **no cambia**.
+
+- **Cómo se elige**: con el botón, o con `index.html?lang=en` (enlace compartible). No se usa el idioma del navegador (los PC de hospital suelen tenerlo en inglés) y **no se guarda nada** en el navegador (cookies, almacenamiento local): el idioma solo viaja en la dirección. Cambiar de idioma no borra lo que se haya escrito.
+- **Festivos**: en inglés, los avisos de visita al hospital en fin de semana o festivo usan los **festivos federales de EE. UU.** (con el día «observado» si caen en sábado o domingo), no los de España; sin festivos estatales ni locales. Fechas numéricas `MM/DD/YYYY`; horas en 24 h tal como se escriben.
+- **Lo que no se traduce**: lo que escribe el usuario (fármacos, dosis, notas) y las fichas técnicas de CIMA/AEMPS, que llegan en español (el extractor de pautas solo lee fichas en español).
+- **Arquitectura** (`js/i18n.js`, diccionarios en `js/i18n/en-*.js`, `js/idioma.js`): la clave de cada traducción es el texto en español, de modo que con `lang="es"` no se transforma nada. El texto estático se traduce recorriendo el DOM (y con un `MutationObserver` para lo que añade JS); el texto generado —mensajes, avisos y **todo lo que se imprime**— se traduce en origen con `t("frase {x}", {x: …})`. Diseño y glosario: `docs/superpowers/specs/2026-12-15-ingles-design.md`.
+- **Pruebas** (`tests/i18n-*.test.mjs`): cobertura del DOM y del código (nada sin traducir), higiene del diccionario (mismos marcadores y etiquetas), **fugas de español en inglés** recorriendo todos los flujos, ida y vuelta sin pérdidas, etiquetas de la guía = etiquetas de la interfaz, y festivos de EE. UU. contra fechas calculadas por otro método.
+- **Al añadir o cambiar texto**: si se edita una cadena en español hay que actualizar su clave en el diccionario (la prueba de cobertura falla si no); `node tests/helpers/faltan.mjs` lista lo que falta.
+- La traducción clínica al inglés conviene que la revise un hablante nativo del ámbito sanitario.
 
 ## Diseño (v2.0)
 
@@ -88,6 +100,7 @@ js/tabs.js                 Pestañas
 js/cima.js                 Cliente CIMA/AEMPS (búsqueda y apartado 4.2; `fetch` inyectable)
 js/farmacos-view.js        Sub-pestaña Fármacos
 js/guia.js                 Pestaña Guía de uso (acceso e impresión)
+js/i18n.js                 Traducción ES ⇄ EN (núcleo) · js/i18n/en-*.js: diccionarios · js/idioma.js: botón de idioma
 js/farmaco-combo.js        Desplegable de fármacos (CIMA) del campo «Fármaco» de la pauta
 js/schedule-engine.js      Motor de calendarización (fechas, festivos)
 js/regimen-data.js         Validador de la forma de una pauta

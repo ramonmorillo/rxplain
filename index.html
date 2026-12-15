@@ -35,6 +35,10 @@
         <button type="button" role="tab" id="tab-btn-calendario" aria-controls="tab-calendario" aria-selected="false" tabindex="-1">Calendario</button>
         <button type="button" role="tab" id="tab-btn-guia" aria-controls="tab-guia" aria-selected="false" tabindex="-1">Guía<span class="soloAncho"> de uso</span></button>
       </nav>
+      <button type="button" id="langToggle" class="langBtn" translate="no" lang="en" title="View this tool in English" aria-label="View this tool in English">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span id="langToggleText">English</span>
+      </button>
     </div>
   </header>
 
@@ -157,7 +161,7 @@
         <div class="cimaSearchBox">
           <label for="cima_query">Buscar medicamento en CIMA/AEMPS (opcional)</label>
           <input id="cima_query" placeholder="Escribe al menos 3 letras: ustekinumab, dolutegravir, atorvastatina…" />
-          <div id="cima_results" class="tiny" style="margin-top:10px"></div>
+          <div id="cima_results" class="tiny" style="margin-top:10px" translate="no"></div>
         </div>
         <hr>
         <div class="row">
@@ -184,7 +188,7 @@
           <div><p class="sectionKicker">Bloque 4</p><h2>Medicamentos añadidos</h2><p class="sectionIntro">Revise la lista antes de generar la infografía; cada tarjeta resume la información introducida.</p></div>
         </div>
         <div class="counterRow"><span class="badge">💊 <span id="count">0</span> medicamentos añadidos</span><span class="tiny">Añada tantos como necesite para representar el tratamiento real.</span></div>
-        <div id="medList" class="medList" aria-live="polite"></div>
+        <div id="medList" class="medList" aria-live="polite" translate="no"></div>
       </section>
 
       <section class="card">
@@ -204,7 +208,7 @@
           <span class="sectionIcon">🖼️</span>
           <div><p class="sectionKicker">CIMA/AEMPS</p><h2>Imágenes del medicamento</h2><p class="sectionIntro">Apoyo visual opcional de la presentación seleccionada.</p></div>
         </div>
-        <div id="cimaImgBody"></div>
+        <div id="cimaImgBody" translate="no"></div>
       </section>
 
       <section class="card fullWidth" id="outputWrap">
@@ -213,7 +217,7 @@
           <span class="tiny">Tip: usa “Imprimir / Guardar PDF” para obtener un PDF desde el navegador.</span>
         </div>
         <hr>
-        <div id="output" class="infografia" aria-label="Infografía RxPlain"></div>
+        <div id="output" class="infografia" aria-label="Infografía RxPlain" translate="no"></div>
       </section>
     </div>
 
@@ -253,6 +257,7 @@
             <li><a href="#g-problemas">Mensajes frecuentes y qué hacer</a></li>
             <li><a href="#g-limites">Límites y buenas prácticas</a></li>
             <li><a href="#g-teclado">Teclado y accesibilidad</a></li>
+            <li><a href="#g-idioma">Idioma (English version)</a></li>
           </ol>
         </nav>
 
@@ -416,8 +421,19 @@
           </ul>
         </section>
 
+        <section id="g-idioma" aria-labelledby="g-idioma-t">
+          <h3 id="g-idioma-t">9. Idioma (English version)</h3>
+          <ul>
+            <li>El botón <b class="ui">English</b> de la barra superior (junto a las pestañas) traduce toda la herramienta al inglés: la interfaz, esta guía, el aviso legal y los documentos que se imprimen. En inglés, el botón pasa a ser <b class="ui">Español</b>.</li>
+            <li><b>El idioma se indica en la dirección</b> (<code>?lang=en</code>), así que puede compartir el enlace de la versión en inglés. No se guarda en el navegador: si no se indica, la herramienta se abre siempre en español.</li>
+            <li><b>Festivos.</b> En inglés, los avisos de visitas al hospital en fin de semana o festivo usan los <b>festivos federales de EE. UU.</b> (con el día «observado» cuando caen en sábado o domingo) en lugar de los de España. No incluyen festivos estatales ni locales.</li>
+            <li><b>CIMA/AEMPS</b> devuelve medicamentos y fichas técnicas en español, y las propuestas de pauta desde la ficha solo funcionan con fichas en español.</li>
+            <li>Lo que usted escribe (nombres de fármacos, dosis, notas) se queda tal como lo escribe: la herramienta no lo traduce.</li>
+          </ul>
+        </section>
+
         <footer class="guiaPie">
-          <p>Guía actualizada el 23 de noviembre de 2026. RxPlain ha sido creada por Ramón Morillo como herramienta de apoyo para la Farmacia Hospitalaria; no sustituye el juicio clínico del farmacéutico ni la información oficial de la ficha técnica o el prospecto.</p>
+          <p>Guía actualizada el 15 de diciembre de 2026. RxPlain ha sido creada por Ramón Morillo como herramienta de apoyo para la Farmacia Hospitalaria; no sustituye el juicio clínico del farmacéutico ni la información oficial de la ficha técnica o el prospecto.</p>
           <p class="noPrint"><a href="#guia-titulo">Volver al principio</a></p>
         </footer>
       </article>
@@ -433,7 +449,7 @@
 
         <section id="legal-autoria" aria-labelledby="legal-autoria-t">
           <h2 id="legal-autoria-t">Titularidad y autoría</h2>
-          <p>RxPlain ha sido creada por <b>Ramón Morillo</b> (Farmacia Hospitalaria, España) y se publicó por primera vez en <b>febrero de 2026</b>. La versión actual es la <b>2.0</b>, actualizada en <b>noviembre de 2026</b>.</p>
+          <p>RxPlain ha sido creada por <b>Ramón Morillo</b> (Farmacia Hospitalaria, España) y se publicó por primera vez en <b>febrero de 2026</b>. La versión actual es la <b>2.1</b>, actualizada en <b>diciembre de 2026</b>.</p>
         </section>
 
         <section id="legal-propiedad" aria-labelledby="legal-propiedad-t">
@@ -459,7 +475,7 @@
         <section id="legal-privacidad" aria-labelledby="legal-privacidad-t">
           <h2 id="legal-privacidad-t">Privacidad y datos</h2>
           <ul>
-            <li><b>RxPlain no guarda datos.</b> No tiene cuentas ni base de datos. Todo lo que se escribe permanece solo en la memoria del navegador y desaparece al recargar o cerrar la página. No usa cookies ni almacenamiento local.</li>
+            <li><b>RxPlain no guarda datos.</b> No tiene cuentas ni base de datos. Todo lo que se escribe permanece solo en la memoria del navegador y desaparece al recargar o cerrar la página. No usa cookies ni almacenamiento local. El idioma elegido solo viaja en la dirección de la página (<code>?lang=en</code>).</li>
             <li><b>Consultas a CIMA/AEMPS (opcionales).</b> Reciben únicamente el texto del medicamento que se busca o su número de registro, <b>nunca datos del paciente</b>.</li>
             <li><b>Identificador del paciente</b> de la hoja: es opcional, solo existe en pantalla y en lo que se imprima. Se recomienda no introducir más datos identificativos de los necesarios; el tratamiento de datos personales que haga el centro al imprimir o archivar documentos es responsabilidad del centro.</li>
             <li><b>Alojamiento.</b> La web se publica en GitHub Pages, que puede registrar datos técnicos de acceso (como la dirección IP) según su propia política de privacidad.</li>
@@ -474,6 +490,7 @@
         <section id="legal-version" aria-labelledby="legal-version-t">
           <h2 id="legal-version-t">Versión y novedades</h2>
           <ul>
+            <li><b>Versión 2.1 (diciembre de 2026):</b> versión en inglés de toda la herramienta (botón English/Español); en inglés, los avisos de festivos usan los festivos federales de EE. UU.</li>
             <li><b>Versión 2.0 (noviembre de 2026):</b> nuevo diseño con las dos herramientas diferenciadas; Calendario con pauta en directo, desplegable de CIMA y horas de las tomas; guía de uso y aviso legal.</li>
             <li><b>Versión 1.0 (febrero de 2026):</b> infografía del tratamiento con consulta opcional a CIMA.</li>
           </ul>
@@ -487,7 +504,7 @@
     </section>
     </main>
 
-    <div id="hojaPaciente" hidden></div>
+    <div id="hojaPaciente" hidden translate="no"></div>
 
     <footer class="siteFooter" aria-label="Información del proyecto">
       <div class="footGrid">
@@ -498,7 +515,7 @@
         <div>
           <h2 class="footH">Autoría</h2>
           <p><strong>Ramón Morillo</strong><br>Farmacia Hospitalaria · España</p>
-          <p>Creada en febrero de 2026<br>Versión 2.0 · Actualizada en noviembre de 2026</p>
+          <p>Creada en febrero de 2026<br>Versión 2.1 · Actualizada en diciembre de 2026</p>
         </div>
         <div>
           <h2 class="footH">Uso responsable</h2>
@@ -523,6 +540,13 @@
     <img id="cimaModalImg" src="" alt="Imagen ampliada" />
   </div>
 
+<script src="js/i18n.js"></script>
+<script src="js/i18n/en-html.js"></script>
+<script src="js/i18n/en-guia.js"></script>
+<script src="js/i18n/en-infografia.js"></script>
+<script src="js/i18n/en-hoja.js"></script>
+<script src="js/i18n/en-calendario.js"></script>
+<script src="js/i18n/en-pauta.js"></script>
 <script src="js/schedule-engine.js"></script>
 <script src="js/regimen-data.js"></script>
 <script src="js/constructor-pauta.js"></script>
@@ -536,5 +560,6 @@
 <script src="js/tabs.js"></script>
 <script src="js/guia.js"></script>
 <script src="js/infografia.js"></script>
+<script src="js/idioma.js"></script>
 </body>
 </html>
